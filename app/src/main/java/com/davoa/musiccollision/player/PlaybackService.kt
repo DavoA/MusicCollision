@@ -75,6 +75,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        setMediaNotificationProvider(CassetteNotificationProvider(this, container.settings))
+
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
             .build()
@@ -101,6 +103,7 @@ class PlaybackService : MediaSessionService() {
                     player.volume = 1f
                     fadeTouched = false
                 }
+                tape.tick(player, settings.tapeEffect)
                 handler.postDelayed(this, 100)
             }
         }
@@ -108,6 +111,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var fadeTouched = false
+    private val tape = TapeEffect()
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
@@ -118,6 +122,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        tape.release()
         (application as MusicCollisionApp).container.audioFx.release()
         session?.run {
             player.release()

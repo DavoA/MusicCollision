@@ -130,6 +130,9 @@ fun ShelfScreen(
     onAddToQueue: (Track) -> Unit,
     onOpenPlayer: () -> Unit,
     onRefresh: () -> Unit,
+    onWave: () -> Unit = {},
+    waveActive: Boolean = false,
+    waveLoading: Boolean = false,
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val gridState = rememberLazyGridState()
@@ -171,6 +174,14 @@ fun ShelfScreen(
                 }
                 item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (hasYandex) {
+                            JukeButton(
+                                if (waveActive) "Моя волна · играет" else "▶  Моя волна",
+                                onWave,
+                                style = com.davoa.musiccollision.ui.components.ButtonStyle.NEON,
+                                loading = waveLoading,
+                            )
+                        }
                         JukeField(
                             value = query,
                             onValueChange = onQueryChange,

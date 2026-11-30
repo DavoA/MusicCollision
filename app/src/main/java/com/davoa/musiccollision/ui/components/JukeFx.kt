@@ -237,6 +237,25 @@ fun JukeboxDeck(
     )
     val cover = rememberCover(coverPath)
 
+    // jukebox sounds: a coin when the music starts, the needle when it lands on a record
+    var wasPlaying by remember { mutableStateOf(playing) }
+    LaunchedEffect(playing) {
+        if (playing && !wasPlaying) {
+            com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.COIN)
+            kotlinx.coroutines.delay(650)
+            com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.NEEDLE)
+        }
+        wasPlaying = playing
+    }
+    var lastCover by remember { mutableStateOf(coverPath) }
+    LaunchedEffect(coverPath) {
+        if (coverPath != lastCover && playing) {
+            kotlinx.coroutines.delay(500)
+            com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.NEEDLE)
+        }
+        lastCover = coverPath
+    }
+
     BoxWithConstraints(
         modifier
             .fillMaxWidth()

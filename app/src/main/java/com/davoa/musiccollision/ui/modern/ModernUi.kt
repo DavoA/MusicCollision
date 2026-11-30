@@ -352,6 +352,9 @@ fun ModernShelf(
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onRefresh: () -> Unit,
+    onWave: () -> Unit = {},
+    waveActive: Boolean = false,
+    waveLoading: Boolean = false,
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val headerColor = rememberAccentOf(playback.track?.let { covers[it.key] })
@@ -394,6 +397,9 @@ fun ModernShelf(
                         }
                     }
                     return@LazyColumn
+                }
+                if (hasYandex) {
+                    item(key = "wave") { WaveCard(waveActive, waveLoading, onWave) }
                 }
                 item(key = "search") { SearchPill(query, onQueryChange) }
                 item(key = "filters") {
@@ -474,6 +480,51 @@ fun ModernShelf(
             onAddToQueue = { onAddToQueue(track); actionsFor = null },
             onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
         )
+    }
+}
+
+/** «Моя волна» — big animated card. */
+@Composable
+private fun WaveCard(active: Boolean, loading: Boolean, onClick: () -> Unit) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "wave")
+    val phase by t.animateFloat(0f, 6.283f, androidx.compose.animation.core.infiniteRepeatable(tween(3000, easing = androidx.compose.animation.core.LinearEasing)), label = "wavePhase")
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .height(92.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(listOf(Modern.Accent2, Modern.Accent)))
+            .pressable(onClick),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            for (k in 0 until 3) {
+                val path = androidx.compose.ui.graphics.Path()
+                val amp = size.height * (0.10f + k * 0.05f)
+                val base = size.height * (0.55f + k * 0.08f)
+                path.moveTo(0f, base)
+                var x = 0f
+                while (x <= size.width) {
+                    path.lineTo(x, base + amp * kotlin.math.sin(x / size.width * 6.283f * (1.2f + k * 0.4f) + phase * (1 + k * 0.3f)))
+                    x += 8f
+                }
+                drawPath(path, Color.White.copy(alpha = 0.25f - k * 0.06f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+            }
+        }
+        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Моя волна", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                Text(
+                    if (active) "Играет · подбирается под тебя" else "Бесконечные рекомендации Яндекса",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+            Box(Modifier.size(48.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Color.Black, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(30.dp))
+            }
+        }
     }
 }
 
@@ -716,6 +767,8 @@ fun ModernNowPlaying(
     onLyrics: () -> Unit = {},
     onEqualizer: () -> Unit = {},
     spectrum: FloatArray? = null,
+    side: Char = 'A',
+    onFlip: () -> Unit = {},
 ) {
     val accent = rememberAccentOf(coverPath)
     var sheet by remember { mutableStateOf<ModernSheetKind?>(null) }
@@ -782,6 +835,8 @@ fun ModernNowPlaying(
                     onPause = { if (playback.isPlaying) onToggle() },
                     onNext = onNext,
                     onPrevious = onPrevious,
+                    side = side,
+                    onFlip = onFlip,
                 )
             } else {
                 SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious, playback.track, progress)
@@ -1143,6 +1198,7 @@ fun ModernSettings(
     onYandexReload: () -> Unit,
     onYandexLogout: () -> Unit,
     sound: @Composable () -> Unit = {},
+    backup: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onRefreshCache() }
     val uri = LocalUriHandler.current
@@ -1209,6 +1265,8 @@ fun ModernSettings(
                 }
             }
         }
+
+        Section("Резервная копия") { backup() }
 
         Section("Аккаунт Telegram") {
             Text(account?.name?.ifBlank { null } ?: "—", style = MaterialTheme.typography.titleMedium, color = Modern.Text)

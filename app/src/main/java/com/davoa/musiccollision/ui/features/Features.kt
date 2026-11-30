@@ -348,6 +348,12 @@ fun SoundSettings(
     onVisualizer: (Boolean) -> Unit,
     onOpenEqualizer: () -> Unit,
     style: FeatureStyle,
+    sfx: Boolean = true,
+    onSfx: (Boolean) -> Unit = {},
+    tape: Boolean = false,
+    onTape: (Boolean) -> Unit = {},
+    cassetteNotif: Boolean = false,
+    onCassetteNotif: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -397,6 +403,9 @@ fun SoundSettings(
                 colors = SwitchDefaults.colors(checkedTrackColor = style.accent, checkedThumbColor = style.onAccent),
             )
         }
+        ToggleRow("Звуки техники", "Щелчки клавиш и стук кассеты, монетка и игла в автомате", sfx, onSfx, style)
+        ToggleRow("Эффект старой плёнки", "Тихое шипение и лёгкое «плавание» звука, как у кассеты", tape, onTape, style)
+        ToggleRow("Кассетное уведомление", "Своё уведомление в виде кассеты вместо стандартного плеера", cassetteNotif, onCassetteNotif, style)
         Text(
             "Эквалайзер →",
             color = style.accent,
@@ -528,5 +537,52 @@ private fun RankRow(index: Int, title: String, sub: String, value: String, style
         }
         Spacer(Modifier.width(10.dp))
         Text(value, color = style.text, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit, style: FeatureStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = style.text, style = MaterialTheme.typography.titleSmall)
+            Text(sub, color = style.textDim, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = style.accent, checkedThumbColor = style.onAccent),
+        )
+    }
+}
+
+/** Save / restore favourites, history and settings to a file of your choice. */
+@Composable
+fun BackupSection(style: FeatureStyle, onExport: (android.net.Uri) -> Unit, onImport: (android.net.Uri) -> Unit) {
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(onExport) }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImport) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Избранное, история прослушиваний, тема, эквалайзер и другие настройки. Ключи и входы в аккаунты не сохраняются.",
+            color = style.textDim,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackupButton("Сохранить копию", style, Modifier.weight(1f)) {
+                val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                save.launch("music-collision-$date.json")
+            }
+            BackupButton("Восстановить", style, Modifier.weight(1f)) { open.launch(arrayOf("application/json", "*/*")) }
+        }
+    }
+}
+
+@Composable
+private fun BackupButton(text: String, style: FeatureStyle, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(50)).background(style.card).pressable(onClick).padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = style.accent, style = MaterialTheme.typography.labelLarge)
     }
 }

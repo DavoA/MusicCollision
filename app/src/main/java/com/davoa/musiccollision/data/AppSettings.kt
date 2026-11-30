@@ -6,6 +6,8 @@ import android.content.Context
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    fun raw(): android.content.SharedPreferences = prefs
+
     val apiId: Int get() = prefs.getInt(KEY_API_ID, 0)
     val apiHash: String get() = prefs.getString(KEY_API_HASH, "") ?: ""
     val hasKeys: Boolean get() = apiId != 0 && apiHash.isNotBlank()
@@ -47,6 +49,20 @@ class AppSettings(context: Context) {
     var crossfadeSec: Int
         get() = prefs.getInt("crossfade", 0)
         set(v) = prefs.edit().putInt("crossfade", v).apply()
+
+    /** Mechanical sounds of the theme (keys, cassette, coin, needle). */
+    var sfx: Boolean
+        get() = prefs.getBoolean("sfx", true)
+        set(v) = prefs.edit().putBoolean("sfx", v).apply()
+    /** Old-tape effect: hiss + wow & flutter. */
+    var tapeEffect: Boolean
+        get() = prefs.getBoolean("tape_fx", false)
+        set(v) = prefs.edit().putBoolean("tape_fx", v).apply()
+
+    /** Use the cassette-styled notification instead of the standard media one. */
+    var cassetteNotification: Boolean
+        get() = prefs.getBoolean("cassette_notif", false)
+        set(v) = prefs.edit().putBoolean("cassette_notif", v).apply()
 
     // ---- resume ----
     var resumeKeys: List<String>

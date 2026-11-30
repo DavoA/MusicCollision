@@ -59,6 +59,7 @@ fun SettingsScreen(
     onYandexReload: () -> Unit,
     onYandexLogout: () -> Unit,
     sound: @Composable () -> Unit = {},
+    backup: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onRefreshCache() }
 
@@ -94,6 +95,8 @@ fun SettingsScreen(
         JukeCard("Яндекс Музыка") {
             YandexSection(yandex, onYandexLogin, onYandexCancel, onYandexReload, onYandexLogout)
         }
+
+        JukeCard("Резервная копия") { backup() }
 
         JukeCard("Аккаунт Telegram") {
             Value(account?.name?.ifBlank { null } ?: "—")

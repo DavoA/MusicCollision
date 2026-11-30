@@ -85,6 +85,16 @@ class PlayHistory(context: Context) {
     }
 
     @Synchronized
+    fun exportJson(): String = if (file.exists()) file.readText() else "[]"
+
+    @Synchronized
+    fun importJson(json: String) {
+        file.writeText(json)
+        events.clear()
+        events.addAll(load())
+    }
+
+    @Synchronized
     fun clear() {
         events.clear()
         save()
@@ -112,5 +122,43 @@ class PlayHistory(context: Context) {
             tmp.writeText(arr.toString())
             tmp.renameTo(file)
         }
+    }
+}
+
+/** Backup: favourites, history, theme, sound and other settings (no keys or tokens). */
+object Backup {
+    private val keys = listOf("theme", "eq_on", "eq_preset", "eq_bands", "bass", "viz", "crossfade", "sfx", "tape_fx", "cassette_notif", "bot_username")
+
+    fun export(settings: AppSettings, history: PlayHistory): String {
+        val prefs = settings.raw()
+        val s = JSONObject()
+        keys.forEach { k -> prefs.all[k]?.let { s.put(k, it) } }
+        return JSONObject()
+            .put("app", "MusicCollision")
+            .put("version", 1)
+            .put("createdAt", System.currentTimeMillis())
+            .put("settings", s)
+            .put("favorites", JSONArray(settings.favorites.toList()))
+            .put("history", JSONArray(history.exportJson()))
+            .toString(2)
+    }
+
+    fun import(text: String, settings: AppSettings, history: PlayHistory) {
+        val o = JSONObject(text)
+        require(o.optString("app") == "MusicCollision") { "not a backup" }
+        val s = o.optJSONObject("settings") ?: JSONObject()
+        val e = settings.raw().edit()
+        s.keys().forEach { k ->
+            if (k !in keys) return@forEach
+            when (val v = s.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putInt(k, v.toInt())
+                is String -> e.putString(k, v)
+            }
+        }
+        e.apply()
+        o.optJSONArray("favorites")?.let { arr -> settings.favorites = (0 until arr.length()).map { arr.getString(it) }.toSet() }
+        o.optJSONArray("history")?.let { history.importJson(it.toString()) }
     }
 }

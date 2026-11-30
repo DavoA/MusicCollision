@@ -18,6 +18,8 @@ data class Track(
     val date: Int,
     /** Telegram file id or Yandex track id. */
     val remoteId: String = fileId.toString(),
+    /** Yandex album id (needed to like a track). */
+    val albumId: String? = null,
 ) {
     val key: String get() = "${source.name}:$remoteId"
 

@@ -316,7 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             restored = true
             return
         }
-        val byKey = _tracks.value.associateBy { it.key }
+        val byKey = allByKey()
         val currentKey = keys.getOrNull(settings.resumeIndex) ?: keys.first()
         if (byKey[currentKey] == null) return // its source hasn't loaded yet
         val available = keys.mapNotNull { byKey[it] }
@@ -639,6 +639,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    controller?.let { onWaveTransition(it, reason) }
                     if (_sleepTimer.value.endOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                         controller?.pause()
                         _sleepTimer.value = SleepTimerUi()
@@ -655,7 +656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncFromPlayer(p: Player) {
-        val byKey = _tracks.value.associateBy { it.key }
+        val byKey = allByKey()
         val current = p.currentMediaItem?.mediaId?.let { byKey[it] }
 
         // Up next, in the order the player will actually play (respects shuffle)
@@ -689,6 +690,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Puts the whole shelf into the player queue and starts from [track]. Streams instantly. */
     fun play(track: Track) {
         restored = true
+        _waveActive.value = false
         val c = controller ?: run {
             _error.value = "Плеер ещё не готов"
             return
@@ -757,9 +759,185 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleFavorite(track: Track) {
         val now = _favorites.value.toMutableSet()
-        if (!now.add(track.key)) now.remove(track.key)
+        val adding = now.add(track.key)
+        if (!adding) now.remove(track.key)
         _favorites.value = now
         settings.favorites = now
+        // A Yandex track that isn't in «Мне нравится» yet (e.g. from «Моя волна») → like it in Yandex too
+        if (adding && track.source == com.davoa.musiccollision.data.TrackSource.YANDEX && _ymTracks.value.none { it.key == track.key }) {
+            viewModelScope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching { yandex.like(track.remoteId, track.albumId, true) }.isSuccess }
+                if (ok) {
+                    setYm(listOf(track.copy(date = (System.currentTimeMillis() / 1000).toInt())) + _ymTracks.value)
+                    _yandexUi.update { it.copy(trackCount = _ymTracks.value.size) }
+                    _error.value = "Добавлено в «Мне нравится»"
+                } else {
+                    _error.value = "Не получилось добавить в «Мне нравится»"
+                }
+            }
+        }
+    }
+
+    // ---------- «Моя волна» ----------
+
+    private val extraTracks = java.util.concurrent.ConcurrentHashMap<String, Track>()
+    private fun allByKey(): Map<String, Track> = extraTracks + _tracks.value.associateBy { it.key }
+
+    private val _waveActive = MutableStateFlow(false)
+    val waveActive = _waveActive.asStateFlow()
+    private val _waveLoading = MutableStateFlow(false)
+    val waveLoading = _waveLoading.asStateFlow()
+    private var waveBatch: String? = null
+    private var waveFetching = false
+
+    private fun waveToTrack(t: com.davoa.musiccollision.yandex.YandexTrack) = Track(
+        source = com.davoa.musiccollision.data.TrackSource.YANDEX,
+        messageId = 0, chatId = 0, fileId = 0,
+        title = t.title, performer = t.artists,
+        durationSec = (t.durationMs / 1000).toInt(), sizeBytes = 0, coverFileId = null, localPath = null,
+        date = t.likedAt, remoteId = t.id, albumId = t.albumId,
+    )
+
+    fun startWave() {
+        if (settings.yandexToken == null) {
+            _error.value = "Сначала войди в Яндекс в настройках"
+            return
+        }
+        viewModelScope.launch {
+            _waveLoading.value = true
+            try {
+                val (batch, list) = withContext(Dispatchers.IO) { yandex.waveTracks() }
+                if (list.isEmpty()) throw IllegalStateException("Волна пустая")
+                waveBatch = batch
+                withContext(Dispatchers.IO) { yandex.waveFeedback("radioStarted", null, batch) }
+                val tracks = list.map { waveToTrack(it) }
+                tracks.forEach { extraTracks[it.key] = it }
+                _covers.update { m -> m + list.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
+                val c = controller ?: return@launch
+                restored = true
+                c.setMediaItems(tracks.map { MediaItems.fromTrack(it, _covers.value[it.key]) }, 0, 0L)
+                c.shuffleModeEnabled = false
+                c.prepare()
+                c.play()
+                _waveActive.value = true
+                _side.value = 'A'
+                syncFromPlayer(c)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = "Моя волна: ${e.message}"
+            } finally {
+                _waveLoading.value = false
+            }
+        }
+    }
+
+    /** Called on every track change while the wave plays: feedback + keep the queue topped up. */
+    private fun onWaveTransition(c: MediaController, reason: Int) {
+        if (!_waveActive.value) return
+        val id = c.currentMediaItem?.mediaId?.substringAfter(':') ?: return
+        val batch = waveBatch
+        viewModelScope.launch(Dispatchers.IO) { yandex.waveFeedback("trackStarted", id, batch) }
+        if (c.mediaItemCount - c.currentMediaItemIndex <= 2 && !waveFetching) {
+            waveFetching = true
+            viewModelScope.launch {
+                try {
+                    val (nb, list) = withContext(Dispatchers.IO) { yandex.waveTracks(afterTrackId = id) }
+                    waveBatch = nb
+                    val known = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
+                    val tracks = list.map { waveToTrack(it) }.filter { it.key !in known }
+                    tracks.forEach { extraTracks[it.key] = it }
+                    _covers.update { m -> m + list.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
+                    c.addMediaItems(tracks.map { MediaItems.fromTrack(it, _covers.value[it.key]) })
+                } catch (_: Exception) {
+                } finally {
+                    waveFetching = false
+                }
+            }
+        }
+    }
+
+    // ---------- cassette side A / side B ----------
+
+    private val _side = MutableStateFlow('A')
+    val side = _side.asStateFlow()
+
+    /** Flip the tape: side B = shuffled favourites (or the whole shelf shuffled), side A = the shelf in order. */
+    fun flipCassette() {
+        val c = controller ?: return
+        val newSide = if (_side.value == 'A') 'B' else 'A'
+        val all = _tracks.value
+        if (all.isEmpty()) return
+        val list = if (newSide == 'B') {
+            val favs = all.filter { it.key in _favorites.value }
+            (if (favs.size >= 3) favs else all).shuffled()
+        } else all
+        _side.value = newSide
+        _waveActive.value = false
+        restored = true
+        c.setMediaItems(list.map { MediaItems.fromTrack(it, _covers.value[it.key]) }, 0, 0L)
+        c.shuffleModeEnabled = false
+        c.prepare()
+        c.play()
+        _error.value = if (newSide == 'B') "Сторона B: " + (if (all.count { it.key in _favorites.value } >= 3) "избранное вперемешку" else "всё вперемешку") else "Сторона A"
+    }
+
+    // ---------- theme sounds / tape effect / cassette notification ----------
+
+    private val _sfx = MutableStateFlow(settings.sfx)
+    val sfx = _sfx.asStateFlow()
+    fun setSfx(on: Boolean) { settings.sfx = on; _sfx.value = on }
+
+    private val _tapeEffect = MutableStateFlow(settings.tapeEffect)
+    val tapeEffect = _tapeEffect.asStateFlow()
+    fun setTapeEffect(on: Boolean) { settings.tapeEffect = on; _tapeEffect.value = on }
+
+    private val _cassetteNotification = MutableStateFlow(settings.cassetteNotification)
+    val cassetteNotification = _cassetteNotification.asStateFlow()
+    fun setCassetteNotification(on: Boolean) {
+        settings.cassetteNotification = on
+        _cassetteNotification.value = on
+        // nudge the player so the notification is rebuilt
+        controller?.let { c -> if (c.mediaItemCount > 0) c.setPlaybackSpeed(c.playbackParameters.speed) }
+    }
+
+    // ---------- backup ----------
+
+    fun exportBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = com.davoa.musiccollision.data.Backup.export(settings, history)
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
+                }.isSuccess
+            }
+            _error.value = if (ok) "Резервная копия сохранена" else "Не удалось сохранить копию"
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    com.davoa.musiccollision.data.Backup.import(text, settings, history)
+                }.isSuccess
+            }
+            if (ok) {
+                _favorites.value = settings.favorites
+                _theme.value = runCatching { AppTheme.valueOf(settings.theme) }.getOrDefault(AppTheme.JUKEBOX)
+                _crossfade.value = settings.crossfadeSec
+                _sfx.value = settings.sfx
+                _tapeEffect.value = settings.tapeEffect
+                _cassetteNotification.value = settings.cassetteNotification
+                _botUsername.value = settings.botUsername
+                fx.setEnabled(settings.eqEnabled)
+                loadStats()
+                _error.value = "Восстановлено из копии"
+            } else {
+                _error.value = "Файл не подошёл"
+            }
+        }
     }
 
     fun skipBy(ms: Long) {

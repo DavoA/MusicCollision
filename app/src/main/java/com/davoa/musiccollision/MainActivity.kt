@@ -30,6 +30,7 @@ import com.davoa.musiccollision.ui.components.NeonHeading
 import com.davoa.musiccollision.ui.components.NeonSign
 import com.davoa.musiccollision.ui.components.glow
 import com.davoa.musiccollision.ui.features.EqualizerSheet
+import com.davoa.musiccollision.ui.features.BackupSection
 import com.davoa.musiccollision.ui.features.FeatureStyle
 import com.davoa.musiccollision.ui.features.LyricsSheet
 import com.davoa.musiccollision.ui.features.SoundSettings
@@ -187,9 +188,20 @@ private fun LibraryRoute(vm: MainViewModel) {
     if (showEq) {
         EqualizerSheet(eq, fStyle, onDismiss = { showEq = false }, onEnabled = vm::setEqEnabled, onPreset = vm::setEqPreset, onBand = vm::setEqBand, onBass = vm::setBass)
     }
+    val sfx by vm.sfx.collectAsStateWithLifecycle()
+    val tape by vm.tapeEffect.collectAsStateWithLifecycle()
+    val cassetteNotif by vm.cassetteNotification.collectAsStateWithLifecycle()
+    val waveActive by vm.waveActive.collectAsStateWithLifecycle()
+    val waveLoading by vm.waveLoading.collectAsStateWithLifecycle()
+    val side by vm.side.collectAsStateWithLifecycle()
     val sound: @Composable () -> Unit = {
-        SoundSettings(crossfade, vm::setCrossfade, visualizerOn, vm::setVisualizer, { showEq = true }, fStyle)
+        SoundSettings(
+            crossfade, vm::setCrossfade, visualizerOn, vm::setVisualizer, { showEq = true }, fStyle,
+            sfx = sfx, onSfx = vm::setSfx, tape = tape, onTape = vm::setTapeEffect,
+            cassetteNotif = cassetteNotif, onCassetteNotif = vm::setCassetteNotification,
+        )
     }
+    val backup: @Composable () -> Unit = { BackupSection(fStyle, vm::exportBackup, vm::importBackup) }
 
     if (theme != AppTheme.JUKEBOX) {
         ModernScaffold(
@@ -220,6 +232,9 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onPlayNext = vm::playNext,
                     onAddToQueue = vm::addToQueue,
                     onRefresh = vm::refreshAll,
+                    onWave = vm::startWave,
+                    waveActive = waveActive,
+                    waveLoading = waveLoading,
                 )
                 Tab.NOW -> ModernNowPlaying(
                     playback = playback,
@@ -244,6 +259,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onLyrics = { showLyrics = true },
                     onEqualizer = { showEq = true },
                     spectrum = liveSpectrum,
+                    side = side,
+                    onFlip = vm::flipCassette,
                 )
                 Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
                     Text("Итоги", style = MaterialTheme.typography.displaySmall, color = Modern.Text, modifier = Modifier.padding(top = 20.dp))
@@ -268,6 +285,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onYandexReload = vm::loadYandex,
                     onYandexLogout = vm::yandexLogout,
                     sound = sound,
+                    backup = backup,
                 )
             }
         }
@@ -303,6 +321,9 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onAddToQueue = vm::addToQueue,
                 onOpenPlayer = { tab = Tab.NOW },
                 onRefresh = vm::refreshAll,
+                onWave = vm::startWave,
+                waveActive = waveActive,
+                waveLoading = waveLoading,
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -352,6 +373,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onYandexReload = vm::loadYandex,
                 onYandexLogout = vm::yandexLogout,
                 sound = sound,
+                backup = backup,
             )
         }
     }

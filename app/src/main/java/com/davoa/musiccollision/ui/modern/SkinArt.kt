@@ -261,7 +261,7 @@ fun CassetteArt(track: Track?, coverPath: String?, playing: Boolean, progress: F
 }
 
 @Composable
-private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: Float, colors: CassetteColors, modifier: Modifier) {
+private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: Float, colors: CassetteColors, modifier: Modifier, side: Char = 'A') {
     val cover = rememberCover(coverPath)
     BoxWithConstraints(modifier) {
         val w = maxWidth
@@ -284,7 +284,7 @@ private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: 
             paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
             val a = colors.stripes[2]
             paint.color = android.graphics.Color.rgb((a.red * 255).toInt(), (a.green * 255).toInt(), (a.blue * 255).toInt())
-            drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.09f, size.height * 0.235f, paint)
+            drawContext.canvas.nativeCanvas.drawText(side.toString(), size.width * 0.09f, size.height * 0.235f, paint)
         }
         if (cover != null) {
             Image(
@@ -376,22 +376,36 @@ fun CassetteDeck(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    side: Char = 'A',
+    onFlip: () -> Unit = {},
 ) {
     // The cassette currently in the deck and its cover (changes mid-animation)
     var shown by remember { mutableStateOf(track) }
     var shownCover by remember { mutableStateOf(coverPath) }
+    var shownSide by remember { mutableStateOf(side) }
+    var flipping by remember { mutableStateOf(false) }
     val swap = remember { Animatable(1f) }
-    LaunchedEffect(track?.key) {
-        if (shown == null || shown?.key == track?.key) {
+    LaunchedEffect(track?.key, side) {
+        val sideChanged = side != shownSide
+        if (!sideChanged && (shown == null || shown?.key == track?.key)) {
             shown = track
             shownCover = coverPath
             return@LaunchedEffect
         }
+        flipping = sideChanged
         swap.snapTo(0f)
-        swap.animateTo(0.5f, tween(750, easing = LinearEasing))
+        com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.KEY)
+        swap.animateTo(0.25f, tween(375, easing = LinearEasing))
+        com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.CLACK)
+        swap.animateTo(0.5f, tween(375, easing = LinearEasing))
+        if (sideChanged) com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.FLIP)
         shown = track
         shownCover = coverPath
-        swap.animateTo(1f, tween(850, easing = LinearEasing))
+        shownSide = side
+        swap.animateTo(0.75f, tween(400, easing = LinearEasing))
+        com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.CLACK)
+        swap.animateTo(1f, tween(450, easing = LinearEasing))
+        flipping = false
     }
     LaunchedEffect(coverPath) { if (shown?.key == track?.key) shownCover = coverPath }
 
@@ -442,6 +456,11 @@ fun CassetteDeck(
                     translationY = -lift * travel
                     translationX = dragX.value
                     rotationZ = dragX.value / sidePx * 6f - lift * 3f
+                    if (flipping) {
+                        val f = seg(p, 0.35f, 0.65f)
+                        rotationY = if (f < 0.5f) f * 180f else (f - 1f) * 180f
+                        cameraDistance = 16f * density
+                    }
                 }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -459,7 +478,7 @@ fun CassetteDeck(
                 }
                 .pointerInput(Unit) { detectTapGestures(onTap = { onToggle() }) },
         ) {
-            Cassette(shown, shownCover, spin.floatValue, progress, colors, Modifier.fillMaxSize())
+            Cassette(shown, shownCover, spin.floatValue, progress, colors, Modifier.fillMaxSize(), shownSide)
         }
         // smoked-glass door (tilts open towards you)
         Canvas(
@@ -496,7 +515,7 @@ fun CassetteDeck(
             DeckKey("▶", pressed = playing, Modifier.weight(1.3f), lit = true) { onPlay() }
             DeckKey("■", pressed = !playing && track != null, Modifier.weight(1f)) { onPause() }
             DeckKey("▶▶", pressed = false, Modifier.weight(1f)) { onNext() }
-            DeckKey("⏏", pressed = swapping, Modifier.weight(1f)) { onNext() }
+            DeckKey("A/B", pressed = swapping && flipping, Modifier.weight(1.1f)) { onFlip() }
         }
     }
 }
@@ -517,6 +536,7 @@ private fun DeckKey(label: String, pressed: Boolean, modifier: Modifier, lit: Bo
                 indication = null,
             ) {
                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                com.davoa.musiccollision.player.Sfx.play(com.davoa.musiccollision.player.Sfx.Kind.KEY)
                 onClick()
             },
         contentAlignment = Alignment.Center,

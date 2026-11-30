@@ -29,6 +29,7 @@ data class YandexTrack(
     val durationMs: Long,
     val coverUrl: String?,
     val likedAt: Int,
+    val albumId: String? = null,
 )
 
 /**
@@ -113,27 +114,67 @@ class YandexMusicClient(private val token: () -> String?) {
                 )),
             ).getJSONArray("result")
             for (i in 0 until arr.length()) {
-                val t = arr.getJSONObject(i)
-                if (!t.optBoolean("available", true)) continue
-                val id = t.get("id").toString()
-                val version = t.optString("version").takeIf { it.isNotBlank() && it != "null" }
-                val artists = t.optJSONArray("artists")?.let { a ->
-                    (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ")
-                }.orEmpty()
-                val cover = t.optString("coverUri").takeIf { it.isNotBlank() && it != "null" }
-                    ?.let { "https://" + it.replace("%%", "400x400") }
-                result += YandexTrack(
-                    id = id,
-                    title = t.optString("title", "Без названия") + (version?.let { " ($it)" } ?: ""),
-                    artists = artists,
-                    durationMs = t.optLong("durationMs", 0),
-                    coverUrl = cover,
-                    likedAt = likedAt[id] ?: 0,
-                )
+                parseTrack(arr.getJSONObject(i), 0)?.let { t -> result += t.copy(likedAt = likedAt[t.id] ?: 0) }
             }
         }
         return result.sortedByDescending { it.likedAt }
     }
+
+    private fun parseTrack(t: JSONObject, likedAt: Int): YandexTrack? {
+        if (!t.optBoolean("available", true)) return null
+        val id = t.get("id").toString()
+        val version = t.optString("version").takeIf { it.isNotBlank() && it != "null" }
+        val artists = t.optJSONArray("artists")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") }.joinToString(", ")
+        }.orEmpty()
+        val cover = t.optString("coverUri").takeIf { it.isNotBlank() && it != "null" }
+            ?.let { "https://" + it.replace("%%", "400x400") }
+        val albumId = t.optJSONArray("albums")?.optJSONObject(0)?.opt("id")?.toString()
+        return YandexTrack(
+            id = id,
+            title = t.optString("title", "Без названия") + (version?.let { " ($it)" } ?: ""),
+            artists = artists,
+            durationMs = t.optLong("durationMs", 0),
+            coverUrl = cover,
+            likedAt = likedAt,
+            albumId = albumId,
+        )
+    }
+
+    // ---------- My Wave (rotor) ----------
+
+    /** Next batch of "Моя волна". [afterTrackId] = the track that just played (continues the flow). */
+    fun waveTracks(afterTrackId: String? = null): Pair<String, List<YandexTrack>> {
+        val q = if (afterTrackId != null) "queue=${enc(afterTrackId)}" else "settings2=True"
+        val result = JSONObject(http("GET", "$API/rotor/station/$WAVE/tracks?$q")).getJSONObject("result")
+        val batch = result.optString("batchId")
+        val seq = result.optJSONArray("sequence") ?: JSONArray()
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val tracks = (0 until seq.length()).mapNotNull { i -> seq.optJSONObject(i)?.optJSONObject("track")?.let { parseTrack(it, now) } }
+        return batch to tracks
+    }
+
+    /** Tells Yandex what happened so the wave learns (radioStarted, trackStarted, trackFinished, skip). */
+    fun waveFeedback(type: String, trackId: String?, batchId: String?, playedSec: Double = 0.0) {
+        runCatching {
+            val body = JSONObject().put("type", type).put("timestamp", java.time.Instant.now().toString())
+            if (trackId != null) body.put("trackId", trackId)
+            if (type == "radioStarted") body.put("from", "mobile-radio-user-onyourwave")
+            if (playedSec > 0) body.put("totalPlayedSeconds", playedSec)
+            val qs = if (!batchId.isNullOrBlank()) "?batch-id=${enc(batchId)}" else ""
+            http("POST", "$API/rotor/station/$WAVE/feedback$qs", json = body.toString())
+        }
+    }
+
+    // ---------- likes ----------
+
+    fun like(trackId: String, albumId: String?, liked: Boolean) {
+        val uid = accountUid()
+        val id = if (albumId != null) "$trackId:$albumId" else trackId
+        val action = if (liked) "add-multiple" else "remove"
+        http("POST", "$API/users/$uid/likes/tracks/$action", form = mapOf("track-ids" to id))
+    }
+
 
     // ---------- lyrics ----------
 
@@ -202,6 +243,7 @@ class YandexMusicClient(private val token: () -> String?) {
         url: String,
         form: Map<String, String>? = null,
         headers: Map<String, String> = emptyMap(),
+        json: String? = null,
         auth: Boolean = true,
     ): String {
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -215,6 +257,11 @@ class YandexMusicClient(private val token: () -> String?) {
                 conn.setRequestProperty("Authorization", "OAuth $t")
             }
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (json != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(json.toByteArray()) }
+            }
             if (form != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
@@ -242,6 +289,7 @@ class YandexMusicClient(private val token: () -> String?) {
         const val API = "https://api.music.yandex.net"
 
         // Public OAuth credentials of the official Yandex Music Android app
+        const val WAVE = "user:onyourwave"
         const val CLIENT_ID = "23cabbbdc6cd418abb4b39c32c41195d"
         const val CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300"
 
