@@ -446,16 +446,15 @@ fun CassetteDeck(
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            scope.launch {
-                                val v = dragX.value
-                                dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.5f))
-                                if (v < -sidePx * 0.18f) onNext() else if (v > sidePx * 0.18f) onPrevious()
-                            }
+                            val v = dragX.value
+                            // switch right away: the hand does the "taking out", the cassette just settles back
+                            if (v < -sidePx * 0.08f) onNext() else if (v > sidePx * 0.08f) onPrevious()
+                            scope.launch { dragX.animateTo(0f, tween(220)) }
                         },
                         onDragCancel = { scope.launch { dragX.animateTo(0f) } },
                     ) { ch, d ->
                         ch.consume()
-                        scope.launch { dragX.snapTo((dragX.value + d).coerceIn(-sidePx * 0.3f, sidePx * 0.3f)) }
+                        if (!swapping) scope.launch { dragX.snapTo((dragX.value + d * 0.5f).coerceIn(-sidePx * 0.12f, sidePx * 0.12f)) }
                     }
                 }
                 .pointerInput(Unit) { detectTapGestures(onTap = { onToggle() }) },
