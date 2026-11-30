@@ -11,6 +11,11 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.davoa.musiccollision.data.Track
+import com.davoa.musiccollision.data.TrackSource
+import com.davoa.musiccollision.player.AudioSources
+import com.davoa.musiccollision.yandex.YandexException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.davoa.musiccollision.player.MediaItems
 import com.davoa.musiccollision.player.PlaybackService
 import com.davoa.musiccollision.telegram.TelegramClient
@@ -47,12 +52,23 @@ data class PlaybackUi(
 
 data class AccountUi(val name: String, val phone: String)
 
+enum class SourceFilter { ALL, TELEGRAM, YANDEX }
+
+data class YandexUi(
+    val connected: Boolean = false,
+    val loading: Boolean = false,
+    val userCode: String? = null,
+    val verificationUrl: String? = null,
+    val trackCount: Int = 0,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val container = (app as MusicCollisionApp).container
     private val settings = container.settings
     private val tg = container.telegram
     private val repo = container.telegramMusic
+    private val yandex = container.yandex
 
     val authState: StateFlow<TdApi.AuthorizationState?> = tg.authState
 
@@ -68,16 +84,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _botUsername = MutableStateFlow(settings.botUsername)
     val botUsername = _botUsername.asStateFlow()
 
+    // Telegram + Yandex merged, newest first
+    private val _tgTracks = MutableStateFlow<List<Track>>(emptyList())
+    private val _ymTracks = MutableStateFlow<List<Track>>(emptyList())
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks = _tracks.asStateFlow()
+
+    private val _sourceFilter = MutableStateFlow(SourceFilter.ALL)
+    val sourceFilter = _sourceFilter.asStateFlow()
+
+    private val _yandexUi = MutableStateFlow(YandexUi(connected = settings.yandexToken != null))
+    val yandexUi = _yandexUi.asStateFlow()
+    private var yandexLoginJob: Job? = null
+
+    private fun setTg(transform: (List<Track>) -> List<Track>) {
+        _tgTracks.value = transform(_tgTracks.value)
+        rebuildTracks()
+    }
+
+    private fun setYm(list: List<Track>) {
+        _ymTracks.value = list
+        rebuildTracks()
+    }
+
+    private fun rebuildTracks() {
+        _tracks.value = (_tgTracks.value + _ymTracks.value).sortedByDescending { it.date }
+    }
 
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
 
-    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query) { list, q ->
+    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter) { list, q, filter ->
         val needle = q.trim()
-        if (needle.isEmpty()) list
-        else list.filter { it.title.contains(needle, ignoreCase = true) || it.performer.contains(needle, ignoreCase = true) }
+        list.filter {
+            when (filter) {
+                SourceFilter.ALL -> true
+                SourceFilter.TELEGRAM -> it.source == TrackSource.TELEGRAM
+                SourceFilter.YANDEX -> it.source == TrackSource.YANDEX
+            }
+        }.filter {
+            needle.isEmpty() || it.title.contains(needle, ignoreCase = true) || it.performer.contains(needle, ignoreCase = true)
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _loadingLibrary = MutableStateFlow(false)
@@ -103,6 +150,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         if (settings.hasKeys) tg.start(settings.apiId, settings.apiHash)
         connectPlayer()
+        loadYandex()
 
         viewModelScope.launch {
             tg.errors.collect { _error.value = it }
@@ -111,7 +159,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tg.authState.collect { state ->
                 if (state is TdApi.AuthorizationStateReady) {
                     loadAccount()
-                    if (_tracks.value.isEmpty() && settings.botUsername.isNotBlank()) loadLibrary()
+                    if (_tgTracks.value.isEmpty() && settings.botUsername.isNotBlank()) loadLibrary()
                 }
             }
         }
@@ -121,13 +169,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // New tracks the bot sends while the app is open appear at the top.
                     is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
                         val track = update.message.toTrack() ?: return@collect
-                        _tracks.update { list -> if (list.any { it.key == track.key }) list else listOf(track) + list }
+                        setTg { list -> if (list.any { it.key == track.key }) list else listOf(track) + list }
                     }
                     // Mark tracks as "on the shelf" once fully downloaded.
                     is TdApi.UpdateFile -> {
                         val f = update.file
-                        if (f.local.isDownloadingCompleted && _tracks.value.any { it.fileId == f.id && it.localPath == null }) {
-                            _tracks.update { list ->
+                        if (f.local.isDownloadingCompleted && _tgTracks.value.any { it.fileId == f.id && it.localPath == null }) {
+                            setTg { list ->
                                 list.map { if (it.fileId == f.id) it.copy(localPath = f.local.path) else it }
                             }
                         }
@@ -188,8 +236,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun logOut() = authCall {
         controller?.stop()
         controller?.clearMediaItems()
-        _tracks.value = emptyList()
-        _covers.value = emptyMap()
+        setTg { emptyList() }
+        _covers.update { map -> map.filterKeys { it.startsWith("YANDEX:") } }
         _playback.value = PlaybackUi()
         _account.value = null
         chatId = null
@@ -230,7 +278,96 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshCacheSize() {
         viewModelScope.launch {
-            _cacheSize.value = runCatching { repo.cacheSize() }.getOrNull()
+            _cacheSize.value = runCatching {
+                repo.cacheSize() + withContext(Dispatchers.IO) { AudioSources.cacheBytes(getApplication()) }
+            }.getOrNull()
+        }
+    }
+
+    fun setSourceFilter(filter: SourceFilter) {
+        _sourceFilter.value = filter
+    }
+
+    // ---------- Yandex Music ----------
+
+    /** Device-flow login: show a code, the user confirms it on ya.ru/device, we poll for the token. */
+    fun startYandexLogin() {
+        yandexLoginJob?.cancel()
+        yandexLoginJob = viewModelScope.launch {
+            _yandexUi.update { it.copy(loading = true) }
+            try {
+                val code = withContext(Dispatchers.IO) { yandex.requestDeviceCode() }
+                _yandexUi.update { it.copy(loading = false, userCode = code.userCode, verificationUrl = code.verificationUrl) }
+                val deadline = System.currentTimeMillis() + code.expiresInSec * 1000L
+                var token: String? = null
+                while (token == null && System.currentTimeMillis() < deadline) {
+                    delay(code.intervalSec * 1000L)
+                    token = withContext(Dispatchers.IO) { yandex.pollToken(code.deviceCode) }
+                }
+                if (token == null) throw IllegalStateException("Время на вход вышло, попробуй ещё раз")
+                settings.yandexToken = token
+                _yandexUi.update { it.copy(connected = true, userCode = null, verificationUrl = null) }
+                if (!withContext(Dispatchers.IO) { yandex.hasPlus() }) {
+                    _error.value = "На аккаунте нет Плюса — будут только 30-секундные отрывки"
+                }
+                loadYandex()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _yandexUi.update { it.copy(loading = false, userCode = null, verificationUrl = null) }
+                _error.value = e.message ?: "Не удалось войти в Яндекс"
+            }
+        }
+    }
+
+    fun cancelYandexLogin() {
+        yandexLoginJob?.cancel()
+        _yandexUi.update { it.copy(loading = false, userCode = null, verificationUrl = null) }
+    }
+
+    fun yandexLogout() {
+        settings.yandexToken = null
+        setYm(emptyList())
+        _covers.update { map -> map.filterKeys { !it.startsWith("YANDEX:") } }
+        _yandexUi.value = YandexUi()
+    }
+
+    fun loadYandex() {
+        if (settings.yandexToken == null) return
+        viewModelScope.launch {
+            _yandexUi.update { it.copy(loading = true) }
+            try {
+                val liked = withContext(Dispatchers.IO) { yandex.likedTracks() }
+                val list = liked.map {
+                    Track(
+                        source = TrackSource.YANDEX,
+                        messageId = 0,
+                        chatId = 0,
+                        fileId = 0,
+                        title = it.title,
+                        performer = it.artists,
+                        durationSec = (it.durationMs / 1000).toInt(),
+                        sizeBytes = 0,
+                        coverFileId = null,
+                        localPath = null,
+                        date = it.likedAt,
+                        remoteId = it.id,
+                    )
+                }
+                _covers.update { map -> map + liked.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
+                setYm(list)
+                _yandexUi.update { it.copy(connected = true, loading = false, trackCount = list.size) }
+                syncCurrentTrack()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _yandexUi.update { it.copy(loading = false) }
+                if ((e as? YandexException)?.code == 401) {
+                    settings.yandexToken = null
+                    _yandexUi.value = YandexUi()
+                }
+                _error.value = "Яндекс: ${e.message}"
+            }
         }
     }
 
@@ -240,8 +377,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 controller?.stop()
                 repo.clearCache()
-                _tracks.update { list -> list.map { it.copy(localPath = null) } }
-                _covers.value = emptyMap()
+                withContext(Dispatchers.IO) { AudioSources.clearCache(getApplication()) }
+                setTg { list -> list.map { it.copy(localPath = null) } }
+                _covers.update { map -> map.filterKeys { it.startsWith("YANDEX:") } }
                 _cacheSize.value = runCatching { repo.cacheSize() }.getOrNull()
                 loadCovers()
             } catch (e: CancellationException) {
@@ -276,8 +414,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val id = repo.findChat(username)
                 chatId = id
-                _tracks.value = repo.loadTracks(id)
-                if (_tracks.value.isEmpty()) _error.value = "В чате с ботом не нашлось музыки"
+                val loaded = repo.loadTracks(id)
+                setTg { loaded }
+                if (loaded.isEmpty()) _error.value = "В чате с ботом не нашлось музыки"
                 syncCurrentTrack()
                 loadCovers()
             } catch (e: CancellationException) {
@@ -293,7 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadCovers() {
         coversJob?.cancel()
         coversJob = viewModelScope.launch {
-            for (track in _tracks.value) {
+            for (track in _tgTracks.value) {
                 val coverId = track.coverFileId ?: continue
                 if (_covers.value.containsKey(track.key)) continue
                 try {
@@ -367,7 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _error.value = "Плеер ещё не готов"
             return
         }
-        val list = _tracks.value
+        val list = visibleTracks.value.takeIf { l -> l.any { it.key == track.key } } ?: _tracks.value
         val index = list.indexOfFirst { it.key == track.key }
         if (index < 0) return
 

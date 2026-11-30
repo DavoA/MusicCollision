@@ -4,12 +4,14 @@ import android.app.Application
 import com.davoa.musiccollision.data.AppSettings
 import com.davoa.musiccollision.telegram.TelegramClient
 import com.davoa.musiccollision.telegram.TelegramMusicRepository
+import com.davoa.musiccollision.yandex.YandexMusicClient
 
 /** Holds the app-wide singletons. */
 class AppContainer(app: Application) {
     val settings = AppSettings(app)
     val telegram = TelegramClient(app)
     val telegramMusic = TelegramMusicRepository(telegram)
+    val yandex = YandexMusicClient { settings.yandexToken }
 }
 
 class MusicCollisionApp : Application() {

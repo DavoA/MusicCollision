@@ -1,12 +1,13 @@
 package com.davoa.musiccollision.data
 
-/** Where a track comes from. Yandex Music will be added later. */
-enum class TrackSource { TELEGRAM }
+/** Where a track comes from. */
+enum class TrackSource { TELEGRAM, YANDEX }
 
 data class Track(
     val source: TrackSource,
     val messageId: Long,
     val chatId: Long,
+    /** Telegram file id (0 for Yandex). */
     val fileId: Int,
     val title: String,
     val performer: String,
@@ -15,8 +16,10 @@ data class Track(
     val coverFileId: Int?,
     val localPath: String?,
     val date: Int,
+    /** Telegram file id or Yandex track id. */
+    val remoteId: String = fileId.toString(),
 ) {
-    val key: String get() = "${source.name}:$fileId"
+    val key: String get() = "${source.name}:$remoteId"
 
     val durationText: String
         get() = if (durationSec <= 0) "--:--" else "%d:%02d".format(durationSec / 60, durationSec % 60)

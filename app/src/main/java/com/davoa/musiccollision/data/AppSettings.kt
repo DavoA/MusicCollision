@@ -14,6 +14,10 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_BOT, "") ?: ""
         set(value) = prefs.edit().putString(KEY_BOT, value).apply()
 
+    var yandexToken: String?
+        get() = prefs.getString(KEY_YANDEX, null)
+        set(value) = prefs.edit().putString(KEY_YANDEX, value).apply()
+
     fun saveKeys(apiId: Int, apiHash: String) {
         prefs.edit().putInt(KEY_API_ID, apiId).putString(KEY_API_HASH, apiHash).apply()
     }
@@ -26,5 +30,6 @@ class AppSettings(context: Context) {
         const val KEY_API_ID = "api_id"
         const val KEY_API_HASH = "api_hash"
         const val KEY_BOT = "bot_username"
+        const val KEY_YANDEX = "yandex_token"
     }
 }

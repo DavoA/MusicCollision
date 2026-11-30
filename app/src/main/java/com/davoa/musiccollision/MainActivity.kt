@@ -108,6 +108,8 @@ private fun LibraryRoute(vm: MainViewModel) {
     val account by vm.account.collectAsStateWithLifecycle()
     val cacheSize by vm.cacheSize.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val sourceFilter by vm.sourceFilter.collectAsStateWithLifecycle()
+    val yandex by vm.yandexUi.collectAsStateWithLifecycle()
     val currentCover = playback.track?.let { covers[it.key] }
 
     MainScaffold(
@@ -124,12 +126,15 @@ private fun LibraryRoute(vm: MainViewModel) {
                 totalCount = allTracks.size,
                 query = query,
                 onQueryChange = vm::setQuery,
-                loading = loading,
+                loading = loading || yandex.loading,
                 hasBot = botUsername.isNotBlank(),
                 covers = covers,
                 playback = playback,
                 onPlay = vm::play,
                 onOpenSettings = { tab = Tab.SETTINGS },
+                sourceFilter = sourceFilter,
+                onSourceFilter = vm::setSourceFilter,
+                hasYandex = yandex.connected,
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -157,6 +162,11 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onClearCache = vm::clearCache,
                 onResetKeys = vm::resetKeys,
                 onLogOut = vm::logOut,
+                yandex = yandex,
+                onYandexLogin = vm::startYandexLogin,
+                onYandexCancel = vm::cancelYandexLogin,
+                onYandexReload = vm::loadYandex,
+                onYandexLogout = vm::yandexLogout,
             )
         }
     }

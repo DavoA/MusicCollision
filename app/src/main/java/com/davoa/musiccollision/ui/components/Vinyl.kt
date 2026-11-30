@@ -38,12 +38,26 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Loads a small cover image from a local file path. */
+private val coverMemory = android.util.LruCache<String, ImageBitmap>(80)
+
+/** Loads a cover from a local file path or an https URL (Yandex), with a small memory cache. */
 @Composable
 fun rememberCover(path: String?): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(null, path) {
-        value = if (path == null) null else withContext(Dispatchers.IO) {
-            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+    val bitmap by produceState(path?.let { coverMemory.get(it) }, path) {
+        if (path == null) {
+            value = null
+            return@produceState
+        }
+        coverMemory.get(path)?.let { value = it; return@produceState }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bmp = if (path.startsWith("http")) {
+                    java.net.URL(path).openStream().use { BitmapFactory.decodeStream(it) }
+                } else {
+                    BitmapFactory.decodeFile(path)
+                }
+                bmp?.asImageBitmap()?.also { coverMemory.put(path, it) }
+            }.getOrNull()
         }
     }
     return bitmap

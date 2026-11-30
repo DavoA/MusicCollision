@@ -45,6 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.davoa.musiccollision.PlaybackUi
 import com.davoa.musiccollision.data.Track
+import com.davoa.musiccollision.data.TrackSource
+import com.davoa.musiccollision.SourceFilter
+import androidx.compose.animation.animateColorAsState
 import com.davoa.musiccollision.ui.components.BrassButton
 import com.davoa.musiccollision.ui.components.SaloonField
 import com.davoa.musiccollision.ui.components.SaloonHeader
@@ -67,6 +70,9 @@ fun ShelfScreen(
     playback: PlaybackUi,
     onPlay: (Track) -> Unit,
     onOpenSettings: () -> Unit,
+    sourceFilter: SourceFilter,
+    onSourceFilter: (SourceFilter) -> Unit,
+    hasYandex: Boolean,
 ) {
     Column(Modifier.fillMaxSize()) {
         SaloonHeader(Modifier.padding(top = 14.dp, bottom = 10.dp))
@@ -83,6 +89,24 @@ fun ShelfScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
+        if (totalCount > 0 && hasYandex) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SourceFilter.entries.forEach { f ->
+                    FilterChipSaloon(
+                        text = when (f) {
+                            SourceFilter.ALL -> "Все"
+                            SourceFilter.TELEGRAM -> "Telegram"
+                            SourceFilter.YANDEX -> "Яндекс"
+                        },
+                        selected = f == sourceFilter,
+                        onClick = { onSourceFilter(f) },
+                    )
+                }
+            }
+        }
         if (loading) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -93,8 +117,8 @@ fun ShelfScreen(
 
         when {
             totalCount == 0 && loading -> EmptyShelf("Перебираем пластинки…", spinning = true)
-            totalCount == 0 && !hasBot -> EmptyShelf(
-                "Полка пуста. Укажи бота с музыкой в настройках.",
+            totalCount == 0 && !hasBot && !hasYandex -> EmptyShelf(
+                "Полка пуста. Укажи бота с музыкой или войди в Яндекс в настройках.",
                 action = "Открыть настройки",
                 onAction = onOpenSettings,
             )
@@ -215,13 +239,17 @@ private fun SleeveRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                track.performer.ifBlank { "Неизвестный исполнитель" },
-                style = MaterialTheme.typography.bodySmall,
-                color = Saloon.ParchmentDark,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SourceBadge(track.source)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    track.performer.ifBlank { "Неизвестный исполнитель" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Saloon.ParchmentDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -234,5 +262,36 @@ private fun SleeveRow(
                 Text("● на полке", style = MaterialTheme.typography.labelSmall, color = Saloon.Whiskey)
             }
         }
+    }
+}
+
+@Composable
+private fun FilterChipSaloon(text: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Saloon.Burgundy else Saloon.WoodDarkest.copy(alpha = 0.6f), label = "chipBg")
+    val fg by animateColorAsState(if (selected) Saloon.Cream else Saloon.ParchmentDark, label = "chipFg")
+    Box(
+        Modifier
+            .background(bg, RoundedCornerShape(50))
+            .border(1.dp, if (selected) Saloon.Brass else Saloon.BrassDim.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .pressable(onClick)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
+    }
+}
+
+/** Small tag showing where the track comes from. */
+@Composable
+fun SourceBadge(source: TrackSource) {
+    val (label, color) = when (source) {
+        TrackSource.TELEGRAM -> "TG" to Color(0xFF3E7CA8)
+        TrackSource.YANDEX -> "Я" to Color(0xFFD9A400)
+    }
+    Box(
+        Modifier
+            .background(color.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Saloon.Ink)
     }
 }

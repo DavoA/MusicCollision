@@ -8,7 +8,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -16,7 +15,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.davoa.musiccollision.MainActivity
 import com.davoa.musiccollision.MusicCollisionApp
-import com.davoa.musiccollision.telegram.TdlibDataSource
 
 /** Background playback with the media notification, lock-screen controls and streaming from Telegram. */
 @OptIn(UnstableApi::class)
@@ -28,8 +26,8 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val container = (application as MusicCollisionApp).container
 
-        // tg://file/<id> -> stream from Telegram; file:// etc. -> default handling
-        val dataSourceFactory = DefaultDataSource.Factory(this, TdlibDataSource.Factory(container.telegram))
+        // tg:// -> Telegram, ym:// -> Yandex Music, file:// -> local
+        val dataSourceFactory = AudioSources.factory(this, container.telegram, container.yandex)
 
         // Start playing after ~1 s of audio instead of the default 2.5 s
         val loadControl = DefaultLoadControl.Builder()

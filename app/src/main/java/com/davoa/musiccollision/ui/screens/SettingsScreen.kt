@@ -21,6 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import com.davoa.musiccollision.AccountUi
+import com.davoa.musiccollision.YandexUi
+import com.davoa.musiccollision.ui.theme.TypewriterFont
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.davoa.musiccollision.BuildConfig
 import com.davoa.musiccollision.ui.components.BrassButton
 import com.davoa.musiccollision.ui.components.SaloonField
@@ -42,6 +49,11 @@ fun SettingsScreen(
     onClearCache: () -> Unit,
     onResetKeys: () -> Unit,
     onLogOut: () -> Unit,
+    yandex: YandexUi,
+    onYandexLogin: () -> Unit,
+    onYandexCancel: () -> Unit,
+    onYandexReload: () -> Unit,
+    onYandexLogout: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefreshCache() }
 
@@ -66,6 +78,10 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             BrassButton("Обновить полку", onReload, loading = loading)
+        }
+
+        SaloonCard("Яндекс Музыка") {
+            YandexSection(yandex, onYandexLogin, onYandexCancel, onYandexReload, onYandexLogout)
         }
 
         SaloonCard("Аккаунт Telegram") {
@@ -126,4 +142,44 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1L shl 20 -> "%.0f МБ".format(bytes / (1L shl 20).toDouble())
     bytes >= 1L shl 10 -> "%.0f КБ".format(bytes / (1L shl 10).toDouble())
     else -> "$bytes Б"
+}
+
+@Composable
+private fun YandexSection(
+    state: YandexUi,
+    onLogin: () -> Unit,
+    onCancel: () -> Unit,
+    onReload: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val uri = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    when {
+        state.userCode != null -> {
+            Hint("1. Скопируй код  2. Открой страницу и войди в Яндекс  3. Введи код — приложение подхватит вход само")
+            Text(
+                state.userCode,
+                style = MaterialTheme.typography.displaySmall.copy(fontFamily = TypewriterFont, letterSpacing = 6.sp),
+                color = Saloon.Brass,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            BrassButton("Скопировать код", { clipboard.setText(AnnotatedString(state.userCode)) }, container = Saloon.WoodLight)
+            BrassButton("Открыть ya.ru/device", {
+                clipboard.setText(AnnotatedString(state.userCode))
+                uri.openUri(state.verificationUrl ?: "https://ya.ru/device")
+            })
+            BrassButton("Отмена", onCancel, container = Saloon.WoodLight)
+        }
+        state.connected -> {
+            Value(if (state.loading) "Загружаем «Мне нравится»…" else "Подключено · треков: ${state.trackCount}")
+            Hint("На полке показываются треки из «Мне нравится»")
+            BrassButton("Обновить", onReload, loading = state.loading)
+            BrassButton("Выйти из Яндекса", onLogout, container = Saloon.WoodLight)
+        }
+        else -> {
+            Hint("Войди, чтобы добавить на полку треки из «Мне нравится». Нужна подписка Плюс.")
+            BrassButton("Войти через Яндекс", onLogin, loading = state.loading)
+        }
+    }
 }
