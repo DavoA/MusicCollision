@@ -105,7 +105,12 @@ fun ModernTheme(content: @Composable () -> Unit) {
     val typography = Typography(
         displaySmall = TextStyle(fontFamily = display, fontWeight = big, fontSize = 30.sp, letterSpacing = (-0.5).sp),
         headlineMedium = TextStyle(fontFamily = display, fontWeight = FontWeight.Bold, fontSize = 26.sp),
-        headlineSmall = TextStyle(fontFamily = display, fontWeight = if (display == FontFamily.SansSerif) FontWeight.Bold else FontWeight.Normal, fontSize = 21.sp),
+        headlineSmall = TextStyle(
+            fontFamily = display,
+            fontWeight = if (display == FontFamily.SansSerif) FontWeight.Bold else FontWeight.Normal,
+            fontSize = if (display == FontFamily.SansSerif) 21.sp else 17.sp,
+            lineHeight = if (display == FontFamily.SansSerif) 26.sp else 22.sp,
+        ),
         titleLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.Bold, fontSize = 18.sp),
         titleMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
         titleSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),

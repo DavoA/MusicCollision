@@ -220,30 +220,36 @@ fun ModernScaffold(
     content: @Composable (Tab) -> Unit,
 ) {
     BackHandler(enabled = tab != Tab.SHELF) { onTab(Tab.SHELF) }
+    // The player slides up as an overlay; the screens, mini player and bar underneath stay still.
+    var lastTab by remember { mutableStateOf(Tab.SHELF) }
+    if (tab != Tab.NOW) lastTab = tab
+
     Box(Modifier.fillMaxSize().background(Modern.Bg)) {
         SkinDecor(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    when {
-                        targetState == Tab.NOW -> slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } togetherWith fadeOut(tween(250))
-                        initialState == Tab.NOW -> fadeIn(tween(250)) togetherWith slideOutVertically(tween(300)) { it }
-                        else -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                    }
-                },
+                targetState = lastTab,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 modifier = Modifier.weight(1f),
                 label = "modernTabs",
             ) { current -> Box(Modifier.fillMaxSize()) { content(current) } }
 
             AnimatedVisibility(
-                visible = tab != Tab.NOW && playback.track != null,
+                visible = playback.track != null,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
                 ModernMiniPlayer(playback, coverPath, onOpen = { onTab(Tab.NOW) }, onToggle = onToggle, onNext = onNext)
             }
-            if (tab != Tab.NOW) ModernBottomBar(tab, onTab)
+            ModernBottomBar(tab, onTab)
+        }
+
+        AnimatedVisibility(
+            visible = tab == Tab.NOW,
+            enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) { it },
+            exit = slideOutVertically(tween(280)) { it },
+        ) {
+            Box(Modifier.fillMaxSize().background(Modern.Bg)) { content(Tab.NOW) }
         }
     }
 }
@@ -788,8 +794,8 @@ fun ModernNowPlaying(
                             track?.title ?: "Ничего не играет",
                             style = MaterialTheme.typography.headlineSmall,
                             color = Modern.Text,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (track != null) {
@@ -978,7 +984,10 @@ private fun SwipeableArtwork(
                     scaleY = pauseScale * (1f - f * 0.1f)
                     alpha = 1f - f * 0.6f
                 }
-                .shadow(if (playing) 28.dp else 12.dp, RoundedCornerShape(10.dp))
+                .shadow(
+                    if (Modern.skin.art == com.davoa.musiccollision.ui.theme.ArtStyle.CASSETTE) 0.dp else if (playing) 28.dp else 12.dp,
+                    RoundedCornerShape(10.dp),
+                )
                 .pointerInput(Unit) { detectTapGestures(onTap = { if (!switching) toggle() }) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(

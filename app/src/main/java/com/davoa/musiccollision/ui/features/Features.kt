@@ -312,17 +312,17 @@ private fun LyricsBody(lyrics: com.davoa.musiccollision.data.Lyrics, positionMs:
                     },
                     label = "line",
                 )
-                val scale by animateFloatAsState(if (active) 1.06f else 1f, label = "lineScale")
                 Text(
                     line.text.ifBlank { "♪" },
                     color = color,
-                    fontSize = if (lyrics.synced) 22.sp else 17.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                    lineHeight = 30.sp,
+                    fontSize = if (lyrics.synced) 20.sp else 16.sp,
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    lineHeight = 27.sp,
+                    softWrap = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
-                        .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+                        .padding(end = 8.dp)
                         .then(if (lyrics.synced && line.timeMs >= 0) Modifier.pressable({ onSeek(line.timeMs) }) else Modifier),
                 )
             }

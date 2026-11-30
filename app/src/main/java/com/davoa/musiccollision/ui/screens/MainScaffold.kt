@@ -52,6 +52,9 @@ import com.davoa.musiccollision.ui.components.PlayerIcon
 import com.davoa.musiccollision.ui.components.PlayerIconView
 import com.davoa.musiccollision.ui.components.VinylRecord
 import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.components.jukeBackground
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.davoa.musiccollision.ui.components.neonOutline
 import com.davoa.musiccollision.ui.components.pressable
 import com.davoa.musiccollision.ui.components.rememberNeonColor
@@ -77,38 +80,43 @@ fun MainScaffold(
 ) {
     BackHandler(enabled = tab != Tab.SHELF) { onTab(Tab.SHELF) }
 
-    Column(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                when {
-                    targetState == Tab.NOW ->
-                        (slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + scaleIn(initialScale = 0.9f) + fadeIn()) togetherWith
-                            (scaleOut(targetScale = 0.92f) + fadeOut(tween(200)))
-                    initialState == Tab.NOW ->
-                        (scaleIn(initialScale = 0.92f) + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
-                    else -> {
-                        val forward = targetState.ordinal > initialState.ordinal
-                        (slideInHorizontally { if (forward) it else -it } + fadeIn()) togetherWith
-                            (slideOutHorizontally { if (forward) -it / 2 else it / 2 } + fadeOut())
-                    }
-                }
-            },
-            modifier = Modifier.weight(1f),
-            label = "tabs",
-        ) { current ->
-            Box(Modifier.fillMaxSize()) { content(current) }
+    // The player opens as a sheet over everything, so nothing underneath moves while it slides.
+    var lastTab by remember { mutableStateOf(Tab.SHELF) }
+    if (tab != Tab.NOW) lastTab = tab
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = lastTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal > initialState.ordinal
+                    (slideInHorizontally { if (forward) it else -it } + fadeIn()) togetherWith
+                        (slideOutHorizontally { if (forward) -it / 2 else it / 2 } + fadeOut())
+                },
+                modifier = Modifier.weight(1f),
+                label = "tabs",
+            ) { current ->
+                Box(Modifier.fillMaxSize()) { content(current) }
+            }
+
+            AnimatedVisibility(
+                visible = playback.track != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                MiniPlayer(playback, coverPath, onOpen = { onTab(Tab.NOW) }, onToggle = onToggle, onNext = onNext)
+            }
+
+            SelectorBar(tab, onTab)
         }
 
         AnimatedVisibility(
-            visible = tab != Tab.NOW && playback.track != null,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
+            visible = tab == Tab.NOW,
+            enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(150)),
+            exit = slideOutVertically(tween(280)) { it } + fadeOut(tween(280)),
         ) {
-            MiniPlayer(playback, coverPath, onOpen = { onTab(Tab.NOW) }, onToggle = onToggle, onNext = onNext)
+            Box(Modifier.fillMaxSize().jukeBackground()) { content(Tab.NOW) }
         }
-
-        SelectorBar(tab, onTab)
     }
 }
 

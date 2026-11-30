@@ -211,15 +211,15 @@ fun CassetteArt(track: Track?, coverPath: String?, playing: Boolean, progress: F
                 }
                 val title = (track?.title ?: "MIX TAPE").uppercase()
                 val artist = track?.performer.orEmpty()
-                drawContext.canvas.nativeCanvas.drawText(ellipsize(title, paint, size.width * 0.62f), size.width * 0.27f, size.height * 0.2f, paint)
+                drawContext.canvas.nativeCanvas.drawText(ellipsize(title, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.165f, paint)
                 paint.textSize = size.height * 0.058f
                 paint.typeface = android.graphics.Typeface.MONOSPACE
                 paint.color = android.graphics.Color.rgb(110, 90, 70)
-                drawContext.canvas.nativeCanvas.drawText(ellipsize(artist, paint, size.width * 0.62f), size.width * 0.27f, size.height * 0.28f, paint)
+                drawContext.canvas.nativeCanvas.drawText(ellipsize(artist, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.245f, paint)
                 paint.textSize = size.height * 0.11f
                 paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
                 paint.color = android.graphics.Color.argb(255, (red.red * 255).toInt(), (red.green * 255).toInt(), (red.blue * 255).toInt())
-                drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.105f, size.height * 0.27f, paint)
+                drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.09f, size.height * 0.235f, paint)
             }
             // small cover sticker on the label
             if (cover != null) {
@@ -258,18 +258,18 @@ private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, accent: Co
     drawRoundRect(Color(0xFFF4E9D8), Offset(labelLeft, labelTop), label, CornerRadius(w * 0.02f))
     // 80s stripes on label
     listOf(Color(0xFFFFC300), Color(0xFFFF8A00), red, Color(0xFF2A9D8F)).forEachIndexed { i, c ->
-        drawRect(c, Offset(labelLeft, labelTop + label.height * (0.36f + i * 0.055f)), Size(label.width, label.height * 0.045f))
+        drawRect(c, Offset(labelLeft, h * (0.285f + i * 0.016f)), Size(label.width, h * 0.012f))
     }
     // window
-    val win = Size(w * 0.56f, h * 0.24f)
-    val winOff = Offset((w - win.width) / 2, h * 0.3f)
+    val win = Size(w * 0.56f, h * 0.22f)
+    val winOff = Offset((w - win.width) / 2, h * 0.37f)
     drawRoundRect(Color(0xFF15110F), winOff, win, CornerRadius(win.height / 2))
     drawRoundRect(Color.White.copy(alpha = 0.06f), winOff, win, CornerRadius(win.height / 2), style = Stroke(2f))
     // tape on reels
     val left = Offset(w * 0.33f, winOff.y + win.height / 2)
     val right = Offset(w * 0.67f, winOff.y + win.height / 2)
     val hub = h * 0.07f
-    val maxTape = h * 0.16f
+    val maxTape = h * 0.145f
     val p = progress.coerceIn(0f, 1f)
     val leftR = hub + (maxTape - hub) * (1f - p)
     val rightR = hub + (maxTape - hub) * p
