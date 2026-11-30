@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# TDLib is built by GitHub Actions and copied in at build time
+app/src/main/java/org/drinkless/
+app/src/main/jniLibs/
+tdlib-out/
