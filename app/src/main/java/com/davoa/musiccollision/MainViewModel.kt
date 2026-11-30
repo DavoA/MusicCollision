@@ -70,14 +70,22 @@ enum class SearchSource(val title: String) { YANDEX("Яндекс Музыка")
 
 data class SearchHit(val track: Track, val playable: Boolean, val subtitle: String = track.performer)
 
-data class SearchUi(
-    val source: SearchSource = SearchSource.YANDEX,
+/** One search box with its own query and results (Yandex and Telegram each have one). */
+data class SearchPane(
     val query: String = "",
-    val bot: String = "DeezLoadApp",
     val loading: Boolean = false,
     val results: List<SearchHit> = emptyList(),
     val message: String? = null,
 )
+
+data class SearchUi(
+    val source: SearchSource = SearchSource.YANDEX,
+    val bot: String = "DeezLoadApp",
+    val panes: Map<SearchSource, SearchPane> = SearchSource.entries.associateWith { SearchPane() },
+) {
+    fun pane(s: SearchSource): SearchPane = panes[s] ?: SearchPane()
+    val current: SearchPane get() = pane(source)
+}
 
 data class ArtistUi(
     val name: String,
@@ -923,12 +931,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _search = MutableStateFlow(SearchUi(bot = settings.searchBot))
     val search = _search.asStateFlow()
-    private var searchJob: Job? = null
+    private val searchJobs = HashMap<SearchSource, Job>()
     private var hits: List<com.davoa.musiccollision.telegram.TelegramMusicRepository.InlineHit> = emptyList()
 
+    private fun updatePane(src: SearchSource, f: (SearchPane) -> SearchPane) {
+        _search.update { st -> st.copy(panes = st.panes + (src to f(st.pane(src)))) }
+    }
+
+    /** Switching only changes which box is shown; each keeps its own text and results. */
     fun setSearchSource(source: SearchSource) {
-        _search.update { it.copy(source = source, results = emptyList(), message = null) }
-        if (_search.value.query.isNotBlank()) runSearch(debounce = false)
+        _search.update { it.copy(source = source) }
     }
 
     fun setSearchBot(bot: String) {
@@ -937,23 +949,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSearchQuery(q: String) {
-        _search.update { it.copy(query = q) }
-        runSearch(debounce = true)
+        val src = _search.value.source
+        updatePane(src) { it.copy(query = q) }
+        runSearch(debounce = true, src = src)
     }
 
-    fun runSearch(debounce: Boolean = false) {
-        searchJob?.cancel()
-        val q = _search.value.query.trim()
+    fun runSearch(debounce: Boolean = false, src: SearchSource = _search.value.source) {
+        searchJobs[src]?.cancel()
+        val q = _search.value.pane(src).query.trim()
         if (q.length < 2) {
-            _search.update { it.copy(results = emptyList(), loading = false, message = null) }
+            updatePane(src) { it.copy(results = emptyList(), loading = false, message = null) }
             return
         }
-        searchJob = viewModelScope.launch {
+        searchJobs[src] = viewModelScope.launch {
             if (debounce) delay(600)
-            _search.update { it.copy(loading = true, message = null) }
+            updatePane(src) { it.copy(loading = true, message = null) }
             try {
-                val st = _search.value
-                val results: List<SearchHit> = when (st.source) {
+                val results: List<SearchHit> = when (src) {
                     SearchSource.YANDEX -> {
                         if (settings.yandexToken == null) throw IllegalStateException("Войди в Яндекс в настройках")
                         val list = withContext(Dispatchers.IO) { yandex.search(q) }
@@ -961,20 +973,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         list.map { SearchHit(waveToTrack(it), playable = true) }
                     }
                     SearchSource.TELEGRAM -> {
-                        val found = repo.inlineSearch(st.bot, q)
+                        val found = repo.inlineSearch(_search.value.bot, q)
                         hits = found
                         loadHitCovers(found)
                         found.map { SearchHit(it.track, it.playable, it.subtitle) }
                     }
                 }
                 results.forEach { if (it.playable) extraTracks[it.track.key] = it.track }
-                _search.update {
-                    it.copy(loading = false, results = results, message = if (results.isEmpty()) "Ничего не нашлось" else null)
-                }
+                updatePane(src) { it.copy(loading = false, results = results, message = if (results.isEmpty()) "Ничего не нашлось" else null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _search.update { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
+                updatePane(src) { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
             }
         }
     }
@@ -996,7 +1006,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val c = controller ?: return
-        val list = _search.value.results.filter { it.playable }.map { it.track }
+        val list = _search.value.panes.values.flatMap { it.results }.let { all ->
+            (all.firstOrNull { it.track.key == hit.track.key }?.let { h -> _search.value.panes.values.first { p -> h in p.results }.results } ?: all)
+        }.filter { it.playable }.map { it.track }
         val index = list.indexOfFirst { it.key == hit.track.key }.coerceAtLeast(0)
         _waveActive.value = false
         restored = true
@@ -1020,7 +1032,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun requestFromBot(hit: SearchHit) {
         val inline = hits.firstOrNull { it.track.key == hit.track.key } ?: return
         viewModelScope.launch {
-            _search.update { it.copy(loading = true, message = "Просим бота прислать трек…") }
+            updatePane(SearchSource.TELEGRAM) { it.copy(loading = true, message = "Просим бота прислать трек…") }
             try {
                 repo.sendInline(inline)
                 val track = kotlinx.coroutines.withTimeoutOrNull(90_000) {
@@ -1033,18 +1045,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .first()
                 }
                 if (track == null) {
-                    _search.update { it.copy(loading = false, message = "Бот не прислал аудио") }
+                    updatePane(SearchSource.TELEGRAM) { it.copy(loading = false, message = "Бот не прислал аудио") }
                     return@launch
                 }
                 extraTracks[track.key] = track
-                _search.update { it.copy(loading = false, message = null) }
+                updatePane(SearchSource.TELEGRAM) { it.copy(loading = false, message = null) }
                 val c = controller ?: return@launch
                 c.setMediaItem(MediaItems.fromTrack(track, null))
                 c.prepare()
                 c.play()
                 syncFromPlayer(c)
             } catch (e: Exception) {
-                _search.update { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
+                updatePane(SearchSource.TELEGRAM) { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
             }
         }
     }

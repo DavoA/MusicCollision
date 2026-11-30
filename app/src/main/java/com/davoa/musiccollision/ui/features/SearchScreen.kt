@@ -120,14 +120,21 @@ fun SearchScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
+        val pane = state.current
+        val isTg = state.source == SearchSource.TELEGRAM
+        // Separate box + list per source: key() gives each its own field and scroll state.
+        androidx.compose.runtime.key(state.source) {
         OutlinedTextField(
-            value = state.query,
+            value = pane.query,
             onValueChange = onQuery,
             placeholder = {
-                Text(if (state.source == SearchSource.YANDEX) "Трек или исполнитель" else "@${state.bot} название или исполнитель")
+                Text(if (isTg) "название или исполнитель" else "Трек или исполнитель в Яндексе")
             },
+            prefix = if (isTg) {
+                { Text("@${state.bot} ", color = style.accent) }
+            } else null,
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = style.accent) },
-            trailingIcon = if (state.query.isNotEmpty()) {
+            trailingIcon = if (pane.query.isNotEmpty()) {
                 { Icon(Icons.Rounded.Close, null, tint = style.textDim, modifier = Modifier.pressable({ onQuery("") })) }
             } else null,
             singleLine = true,
@@ -164,14 +171,14 @@ fun SearchScreen(
         if (state.source == SearchSource.YANDEX && !hasYandex) {
             Text("Чтобы искать в Яндекс Музыке, войди в Яндекс в настройках.", color = style.textDim, modifier = Modifier.padding(vertical = 16.dp))
         }
-        AnimatedVisibility(state.loading) {
+        AnimatedVisibility(pane.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = style.accent, trackColor = style.card)
         }
-        state.message?.let {
+        pane.message?.let {
             Text(it, color = style.textDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(state.results, key = { it.track.key }) { hit ->
+            items(pane.results, key = { it.track.key }) { hit ->
                 HitRow(
                     hit = hit,
                     style = style,
@@ -188,6 +195,7 @@ fun SearchScreen(
                 )
             }
         }
+        } // key(source)
     }
 }
 
