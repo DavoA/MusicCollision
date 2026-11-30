@@ -58,6 +58,8 @@ data class SleepTimerUi(val endsAtMs: Long? = null, val endOfTrack: Boolean = fa
 
 data class AccountUi(val name: String, val phone: String)
 
+enum class AppTheme(val title: String) { JUKEBOX("Музыкальный автомат"), MODERN("Современный") }
+
 enum class SourceFilter { ALL, FAVORITES, TELEGRAM, YANDEX }
 
 data class YandexUi(
@@ -119,6 +121,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
+
+    private val _theme = MutableStateFlow(runCatching { AppTheme.valueOf(settings.theme) }.getOrDefault(AppTheme.JUKEBOX))
+    val theme = _theme.asStateFlow()
+
+    fun setTheme(theme: AppTheme) {
+        _theme.value = theme
+        settings.theme = theme.name
+    }
 
     private val _favorites = MutableStateFlow(settings.favorites)
     val favorites = _favorites.asStateFlow()

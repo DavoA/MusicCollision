@@ -26,6 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.BubbleTubes
+import com.davoa.musiccollision.ui.modern.ModernNowPlaying
+import com.davoa.musiccollision.ui.modern.ModernScaffold
+import com.davoa.musiccollision.ui.modern.ModernSettings
+import com.davoa.musiccollision.ui.modern.ModernShelf
+import com.davoa.musiccollision.ui.theme.Modern
+import com.davoa.musiccollision.ui.theme.ModernTheme
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import com.davoa.musiccollision.ui.components.NeonToast
 import com.davoa.musiccollision.ui.components.jukeBackground
 import com.davoa.musiccollision.ui.screens.CodeScreen
@@ -58,14 +67,28 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            JukeTheme {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().jukeBackground()) {
-                        BubbleTubes()
+            val theme by vm.theme.collectAsStateWithLifecycle()
+            Crossfade(theme, animationSpec = tween(500), label = "theme") { t ->
+                if (t == AppTheme.MODERN) {
+                    ModernTheme {
+                        Box(Modifier.fillMaxSize().background(Modern.Bg)) {
+                            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                                AppRoot(vm)
+                                ErrorBanner(vm)
+                            }
+                        }
                     }
-                    Box(Modifier.fillMaxSize().systemBarsPadding()) {
-                        AppRoot(vm)
-                        ErrorBanner(vm)
+                } else {
+                    JukeTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize().jukeBackground()) {
+                                BubbleTubes()
+                            }
+                            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                                AppRoot(vm)
+                                ErrorBanner(vm)
+                            }
+                        }
                     }
                 }
             }
@@ -120,6 +143,83 @@ private fun LibraryRoute(vm: MainViewModel) {
     val favorites by vm.favorites.collectAsStateWithLifecycle()
     val sleepTimer by vm.sleepTimer.collectAsStateWithLifecycle()
     val currentCover = playback.track?.let { covers[it.key] }
+    val theme by vm.theme.collectAsStateWithLifecycle()
+
+    if (theme == AppTheme.MODERN) {
+        ModernScaffold(
+            tab = tab,
+            onTab = { tab = it },
+            playback = playback,
+            coverPath = currentCover,
+            onToggle = vm::togglePlay,
+            onNext = vm::next,
+        ) { current ->
+            when (current) {
+                Tab.SHELF -> ModernShelf(
+                    tracks = visible,
+                    totalCount = allTracks.size,
+                    query = query,
+                    onQueryChange = vm::setQuery,
+                    loading = loading || yandex.loading,
+                    hasSource = botUsername.isNotBlank() || yandex.connected,
+                    covers = covers,
+                    playback = playback,
+                    onPlay = vm::play,
+                    onOpenSettings = { tab = Tab.SETTINGS },
+                    sourceFilter = sourceFilter,
+                    onSourceFilter = vm::setSourceFilter,
+                    hasYandex = yandex.connected,
+                    favorites = favorites,
+                    onToggleFavorite = vm::toggleFavorite,
+                    onPlayNext = vm::playNext,
+                    onAddToQueue = vm::addToQueue,
+                    onRefresh = vm::refreshAll,
+                )
+                Tab.NOW -> ModernNowPlaying(
+                    playback = playback,
+                    coverPath = currentCover,
+                    covers = covers,
+                    onClose = { tab = Tab.SHELF },
+                    onToggle = vm::togglePlay,
+                    onNext = vm::next,
+                    onPrevious = vm::previous,
+                    onSeek = vm::seekTo,
+                    onShuffle = vm::toggleShuffle,
+                    onRepeat = vm::cycleRepeat,
+                    onQueueItem = vm::playQueueEntry,
+                    onQueueRemove = vm::removeFromQueue,
+                    isFavorite = playback.track?.let { it.key in favorites } == true,
+                    onToggleFavorite = { playback.track?.let(vm::toggleFavorite) },
+                    onSkipBy = vm::skipBy,
+                    speed = playback.speed,
+                    onSpeed = vm::setSpeed,
+                    sleepTimer = sleepTimer,
+                    onSleepTimer = vm::setSleepTimer,
+                )
+                Tab.SETTINGS -> ModernSettings(
+                    theme = theme,
+                    onTheme = vm::setTheme,
+                    botUsername = botUsername,
+                    onBotUsernameChange = vm::setBotUsername,
+                    onReload = { vm.loadLibrary(); tab = Tab.SHELF },
+                    loading = loading,
+                    account = account,
+                    cacheSize = cacheSize,
+                    busy = busy,
+                    onRefreshCache = vm::refreshCacheSize,
+                    onClearCache = vm::clearCache,
+                    onResetKeys = vm::resetKeys,
+                    onLogOut = vm::logOut,
+                    yandex = yandex,
+                    onYandexLogin = vm::startYandexLogin,
+                    onYandexCancel = vm::cancelYandexLogin,
+                    onYandexReload = vm::loadYandex,
+                    onYandexLogout = vm::yandexLogout,
+                )
+            }
+        }
+        return
+    }
 
     MainScaffold(
         tab = tab,
@@ -173,6 +273,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onSleepTimer = vm::setSleepTimer,
             )
             Tab.SETTINGS -> SettingsScreen(
+                theme = theme,
+                onTheme = vm::setTheme,
                 botUsername = botUsername,
                 onBotUsernameChange = vm::setBotUsername,
                 onReload = { vm.loadLibrary(); tab = Tab.SHELF },

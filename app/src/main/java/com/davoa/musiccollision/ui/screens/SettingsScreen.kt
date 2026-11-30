@@ -40,6 +40,8 @@ import com.davoa.musiccollision.ui.theme.Juke
 
 @Composable
 fun SettingsScreen(
+    theme: com.davoa.musiccollision.AppTheme,
+    onTheme: (com.davoa.musiccollision.AppTheme) -> Unit,
     botUsername: String,
     onBotUsernameChange: (String) -> Unit,
     onReload: () -> Unit,
@@ -68,6 +70,10 @@ fun SettingsScreen(
     ) {
         NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
         NeonHeading("Настройки", color = Juke.NeonCyan, size = 30.sp)
+
+        JukeCard("Оформление") {
+            com.davoa.musiccollision.ui.modern.ThemePicker(theme, onTheme, modern = false)
+        }
 
         JukeCard("Бот с музыкой") {
             Hint("Username бота, у которого ты брал музыку в личке")

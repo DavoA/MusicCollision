@@ -18,6 +18,11 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_YANDEX, null)
         set(value) = prefs.edit().putString(KEY_YANDEX, value).apply()
 
+    /** "JUKEBOX" or "MODERN" */
+    var theme: String
+        get() = prefs.getString(KEY_THEME, "JUKEBOX") ?: "JUKEBOX"
+        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+
     var favorites: Set<String>
         get() = prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_FAVORITES, value).apply()
@@ -36,5 +41,6 @@ class AppSettings(context: Context) {
         const val KEY_BOT = "bot_username"
         const val KEY_YANDEX = "yandex_token"
         const val KEY_FAVORITES = "favorites"
+        const val KEY_THEME = "theme"
     }
 }

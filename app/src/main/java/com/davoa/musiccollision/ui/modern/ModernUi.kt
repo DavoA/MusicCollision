@@ -1,0 +1,1271 @@
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+
+package com.davoa.musiccollision.ui.modern
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.palette.graphics.Palette
+import com.davoa.musiccollision.AccountUi
+import com.davoa.musiccollision.AppTheme
+import com.davoa.musiccollision.BuildConfig
+import com.davoa.musiccollision.PlaybackUi
+import com.davoa.musiccollision.QueueEntry
+import com.davoa.musiccollision.RepeatMode
+import com.davoa.musiccollision.SleepTimerUi
+import com.davoa.musiccollision.SourceFilter
+import com.davoa.musiccollision.YandexUi
+import com.davoa.musiccollision.data.Track
+import com.davoa.musiccollision.data.TrackSource
+import com.davoa.musiccollision.ui.components.EqualizerBars
+import com.davoa.musiccollision.ui.components.SourceEmblem
+import com.davoa.musiccollision.ui.components.pressable
+import com.davoa.musiccollision.ui.components.rememberCover
+import com.davoa.musiccollision.ui.screens.Tab
+import com.davoa.musiccollision.ui.theme.Juke
+import com.davoa.musiccollision.ui.theme.Modern
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+// ===========================================================================
+// Shared helpers
+// ===========================================================================
+
+/** Dominant colour of a cover, darkened a bit so white text stays readable. */
+@Composable
+fun rememberAccentOf(coverPath: String?): Color {
+    val cover = rememberCover(coverPath)
+    val color by produceState<Color?>(null, cover) {
+        value = cover?.let { bmp ->
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    val p = Palette.from(bmp.asAndroidBitmap()).maximumColorCount(16).generate()
+                    val rgb = p.darkVibrantSwatch?.rgb ?: p.vibrantSwatch?.rgb ?: p.mutedSwatch?.rgb ?: p.dominantSwatch?.rgb
+                    rgb?.let { lerp(Color(it), Color.Black, 0.25f) }
+                }.getOrNull()
+            }
+        }
+    }
+    val animated by animateColorAsState(color ?: Color(0xFF3A3A4A), tween(800), label = "accent")
+    return animated
+}
+
+@Composable
+fun CoverArt(coverPath: String?, modifier: Modifier = Modifier, corner: Dp = 6.dp, iconSize: Dp = 22.dp) {
+    val cover = rememberCover(coverPath)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(corner))
+            .background(Brush.linearGradient(listOf(Modern.SurfaceHigh, Color(0xFF3A3A3A)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(cover, label = "cover") { bmp ->
+            if (bmp != null) {
+                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = Modern.TextFaint, modifier = Modifier.size(iconSize))
+                }
+            }
+        }
+    }
+}
+
+private fun formatMs(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+// ===========================================================================
+// Scaffold: content + mini player + bottom navigation
+// ===========================================================================
+
+@Composable
+fun ModernScaffold(
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    playback: PlaybackUi,
+    coverPath: String?,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    content: @Composable (Tab) -> Unit,
+) {
+    BackHandler(enabled = tab != Tab.SHELF) { onTab(Tab.SHELF) }
+    Box(Modifier.fillMaxSize().background(Modern.Bg)) {
+        Column(Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    when {
+                        targetState == Tab.NOW -> slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } togetherWith fadeOut(tween(250))
+                        initialState == Tab.NOW -> fadeIn(tween(250)) togetherWith slideOutVertically(tween(300)) { it }
+                        else -> fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                label = "modernTabs",
+            ) { current -> Box(Modifier.fillMaxSize()) { content(current) } }
+
+            AnimatedVisibility(
+                visible = tab != Tab.NOW && playback.track != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                ModernMiniPlayer(playback, coverPath, onOpen = { onTab(Tab.NOW) }, onToggle = onToggle, onNext = onNext)
+            }
+            if (tab != Tab.NOW) ModernBottomBar(tab, onTab)
+        }
+    }
+}
+
+@Composable
+private fun ModernMiniPlayer(playback: PlaybackUi, coverPath: String?, onOpen: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
+    val accent = rememberAccentOf(coverPath)
+    val progress = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
+    val pull = remember { mutableFloatStateOf(0f) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(accent)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = { if (pull.floatValue < -50f) onOpen(); pull.floatValue = 0f },
+                    onDragCancel = { pull.floatValue = 0f },
+                ) { _, dy -> pull.floatValue += dy }
+            }
+            .pressable(onOpen),
+    ) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CoverArt(coverPath, Modifier.size(42.dp), corner = 4.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(playback.track?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, color = Modern.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (playback.isBuffering) "Загрузка…" else playback.track?.performer.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Modern.Text.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(Modifier.size(40.dp).pressable(onToggle), contentAlignment = Alignment.Center) {
+                Crossfade(playback.isPlaying, label = "miniPlay") {
+                    Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Modern.Text, modifier = Modifier.size(30.dp))
+                }
+            }
+            Box(Modifier.size(40.dp).pressable(onNext), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.SkipNext, null, tint = Modern.Text, modifier = Modifier.size(28.dp))
+            }
+        }
+        Box(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(1.dp))) {
+            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Color.White, RoundedCornerShape(1.dp)))
+        }
+        Spacer(Modifier.height(2.dp))
+    }
+}
+
+@Composable
+private fun ModernBottomBar(tab: Tab, onTab: (Tab) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Modern.Bg.copy(alpha = 0.9f), Color.Black)))
+            .padding(top = 8.dp, bottom = 10.dp),
+    ) {
+        listOf(
+            Triple(Tab.SHELF, Icons.Rounded.Home, "Музыка"),
+            Triple(Tab.NOW, Icons.Rounded.LibraryMusic, "Играет"),
+            Triple(Tab.SETTINGS, Icons.Rounded.Settings, "Настройки"),
+        ).forEach { (t, icon, label) ->
+            val selected = t == tab
+            val color by animateColorAsState(if (selected) Modern.Text else Modern.TextFaint, label = "navColor")
+            val scale by animateFloatAsState(if (selected) 1.1f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "navScale")
+            Column(Modifier.weight(1f).pressable({ onTab(t) }), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(26.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+                Spacer(Modifier.height(3.dp))
+                Text(label, style = MaterialTheme.typography.labelSmall, color = color)
+            }
+        }
+    }
+}
+
+// ===========================================================================
+// Library
+// ===========================================================================
+
+@Composable
+fun ModernShelf(
+    tracks: List<Track>,
+    totalCount: Int,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    loading: Boolean,
+    hasSource: Boolean,
+    covers: Map<String, String>,
+    playback: PlaybackUi,
+    onPlay: (Track) -> Unit,
+    onOpenSettings: () -> Unit,
+    sourceFilter: SourceFilter,
+    onSourceFilter: (SourceFilter) -> Unit,
+    hasYandex: Boolean,
+    favorites: Set<String>,
+    onToggleFavorite: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
+    onAddToQueue: (Track) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    var actionsFor by remember { mutableStateOf<Track?>(null) }
+    val headerColor = rememberAccentOf(playback.track?.let { covers[it.key] })
+
+    Box(Modifier.fillMaxSize()) {
+        // soft colour wash from the playing cover at the top
+        Box(Modifier.fillMaxWidth().height(280.dp).background(Brush.verticalGradient(listOf(headerColor.copy(alpha = 0.55f), Modern.Bg))))
+
+        PullToRefreshBox(isRefreshing = loading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                item(key = "title") {
+                    Text(
+                        "Моя музыка",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Modern.Text,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
+                    )
+                }
+                if (totalCount == 0) {
+                    item(key = "empty") {
+                        if (loading) {
+                            ModernSkeleton()
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Rounded.LibraryMusic, null, tint = Modern.TextFaint, modifier = Modifier.size(64.dp))
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    if (hasSource) "Пока нет музыки" else "Подключи бота с музыкой или Яндекс Музыку",
+                                    color = Modern.TextDim,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (!hasSource) {
+                                    Spacer(Modifier.height(16.dp))
+                                    PillButton("Открыть настройки", onOpenSettings)
+                                }
+                            }
+                        }
+                    }
+                    return@LazyColumn
+                }
+                item(key = "search") { SearchPill(query, onQueryChange) }
+                item(key = "filters") {
+                    val filters = SourceFilter.entries.filter { hasYandex || (it != SourceFilter.YANDEX && it != SourceFilter.TELEGRAM) }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filters) { f ->
+                            ModernChip(
+                                when (f) {
+                                    SourceFilter.ALL -> "Все"
+                                    SourceFilter.FAVORITES -> "Избранное"
+                                    SourceFilter.TELEGRAM -> "Telegram"
+                                    SourceFilter.YANDEX -> "Яндекс"
+                                },
+                                selected = f == sourceFilter,
+                            ) { onSourceFilter(f) }
+                        }
+                    }
+                }
+                if (query.isBlank() && tracks.size > 4) {
+                    item(key = "recentTitle") {
+                        Text("Недавно добавленные", style = MaterialTheme.typography.headlineSmall, color = Modern.Text, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 10.dp))
+                    }
+                    item(key = "recentRow") {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            items(tracks.take(12), key = { "r" + it.key }) { t ->
+                                Column(Modifier.width(140.dp).pressable({ onPlay(t) })) {
+                                    Box {
+                                        CoverArt(covers[t.key], Modifier.size(140.dp).shadow(8.dp, RoundedCornerShape(6.dp)), iconSize = 44.dp)
+                                        SourceEmblem(t.source, 20.dp, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(t.title, style = MaterialTheme.typography.titleSmall, color = if (playback.track?.key == t.key) Modern.Accent else Modern.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.performer, style = MaterialTheme.typography.bodySmall, color = Modern.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    item(key = "allTitle") {
+                        Text("Все треки · ${tracks.size}", style = MaterialTheme.typography.headlineSmall, color = Modern.Text, modifier = Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp))
+                    }
+                }
+                if (tracks.isEmpty()) {
+                    item(key = "nothing") {
+                        Text(
+                            if (sourceFilter == SourceFilter.FAVORITES) "Добавь треки в избранное — они появятся здесь" else "Ничего не нашлось",
+                            color = Modern.TextDim,
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                itemsIndexed(tracks, key = { _, t -> t.key }) { _, track ->
+                    val isCurrent = playback.track?.key == track.key
+                    ModernTrackRow(
+                        track = track,
+                        coverPath = covers[track.key],
+                        isCurrent = isCurrent,
+                        isPlaying = isCurrent && playback.isPlaying,
+                        isBuffering = isCurrent && playback.isBuffering,
+                        isFavorite = track.key in favorites,
+                        onClick = { onPlay(track) },
+                        onMore = { actionsFor = track },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+
+    actionsFor?.let { track ->
+        ModernActionsSheet(
+            track = track,
+            coverPath = covers[track.key],
+            isFavorite = track.key in favorites,
+            onDismiss = { actionsFor = null },
+            onPlay = { onPlay(track); actionsFor = null },
+            onPlayNext = { onPlayNext(track); actionsFor = null },
+            onAddToQueue = { onAddToQueue(track); actionsFor = null },
+            onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
+        )
+    }
+}
+
+@Composable
+private fun SearchPill(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text("Что хочешь послушать?") },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color.Black) },
+        trailingIcon = if (query.isNotEmpty()) {
+            { Icon(Icons.Rounded.Close, null, tint = Color.Black, modifier = Modifier.pressable({ onQueryChange("") })) }
+        } else null,
+        singleLine = true,
+        shape = RoundedCornerShape(8.dp),
+        keyboardOptions = KeyboardOptions.Default,
+        textStyle = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent,
+            focusedTextColor = Color.Black,
+            unfocusedTextColor = Color.Black,
+            cursorColor = Modern.AccentDark,
+            focusedPlaceholderColor = Color(0xFF6A6A6A),
+            unfocusedPlaceholderColor = Color(0xFF6A6A6A),
+        ),
+    )
+}
+
+@Composable
+private fun ModernChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Modern.Accent else Modern.SurfaceHigh, label = "chipBg")
+    val fg by animateColorAsState(if (selected) Color.Black else Modern.Text, label = "chipFg")
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = fg,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .pressable(onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun PillButton(text: String, onClick: () -> Unit, filled: Boolean = true, modifier: Modifier = Modifier, loading: Boolean = false) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (filled) Modern.Accent else Color.Transparent)
+            .then(if (filled) Modifier else Modifier.border(1.dp, Modern.TextFaint, RoundedCornerShape(50)))
+            .pressable(onClick, enabled = !loading)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = if (filled) Color.Black else Modern.Text, strokeWidth = 2.dp)
+        } else {
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (filled) Color.Black else Modern.Text)
+        }
+    }
+}
+
+@Composable
+private fun ModernTrackRow(
+    track: Track,
+    coverPath: String?,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMore()
+                },
+            )
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(coverPath, Modifier.size(52.dp), corner = 4.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) {
+                    if (isBuffering) CircularProgressIndicator(Modifier.size(12.dp), color = Modern.Accent, strokeWidth = 2.dp)
+                    else EqualizerBars(isPlaying, color = Modern.Accent, height = 12.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (isCurrent) Modern.Accent else Modern.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isFavorite) {
+                    Icon(Icons.Rounded.Favorite, null, tint = Modern.Accent, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
+                SourceEmblem(track.source, 13.dp)
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    listOfNotNull(track.performer.ifBlank { null }, track.durationText.takeIf { track.durationSec > 0 }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Modern.TextDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(Modifier.size(40.dp).pressable(onMore), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MoreVert, null, tint = Modern.TextDim)
+        }
+    }
+}
+
+@Composable
+private fun ModernSkeleton() {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sk")
+    val a by t.animateFloat(0.3f, 0.7f, androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse), label = "skA")
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(8) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(Modern.SurfaceHigh.copy(alpha = a)))
+                Spacer(Modifier.width(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.width(180.dp).height(12.dp).clip(RoundedCornerShape(3.dp)).background(Modern.SurfaceHigh.copy(alpha = a)))
+                    Box(Modifier.width(110.dp).height(10.dp).clip(RoundedCornerShape(3.dp)).background(Modern.SurfaceHigh.copy(alpha = a * 0.8f)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(icon: ImageVector, text: String, tint: Color = Modern.Text, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pressable(onClick).padding(vertical = 14.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, color = Modern.Text)
+    }
+}
+
+@Composable
+private fun ModernSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Modern.Surface,
+        contentColor = Modern.Text,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), content = content)
+    }
+}
+
+@Composable
+private fun ModernActionsSheet(
+    track: Track,
+    coverPath: String?,
+    isFavorite: Boolean,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    ModernSheet(onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoverArt(coverPath, Modifier.size(56.dp), corner = 4.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(track.title, style = MaterialTheme.typography.titleLarge, color = Modern.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(track.performer, style = MaterialTheme.typography.bodyMedium, color = Modern.TextDim, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Modern.Divider))
+        Spacer(Modifier.height(4.dp))
+        SheetRow(Icons.Rounded.PlayArrow, "Слушать", onClick = onPlay)
+        @Suppress("DEPRECATION")
+        SheetRow(Icons.Rounded.PlaylistPlay, "Играть следующим", onClick = onPlayNext)
+        @Suppress("DEPRECATION")
+        SheetRow(Icons.Rounded.PlaylistAdd, "Добавить в очередь", onClick = onAddToQueue)
+        SheetRow(
+            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
+            tint = if (isFavorite) Modern.Accent else Modern.Text,
+            onClick = onToggleFavorite,
+        )
+    }
+}
+
+// ===========================================================================
+// Now playing
+// ===========================================================================
+
+private enum class ModernSheetKind { QUEUE, SLEEP, INFO }
+
+@Composable
+fun ModernNowPlaying(
+    playback: PlaybackUi,
+    coverPath: String?,
+    covers: Map<String, String>,
+    onClose: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    onQueueItem: (QueueEntry) -> Unit,
+    onQueueRemove: (QueueEntry) -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onSkipBy: (Long) -> Unit,
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    sleepTimer: SleepTimerUi,
+    onSleepTimer: (Int?) -> Unit,
+) {
+    val accent = rememberAccentOf(coverPath)
+    var sheet by remember { mutableStateOf<ModernSheetKind?>(null) }
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val progress = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
+    val pullDown = remember { mutableFloatStateOf(0f) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(accent, lerp(accent, Color.Black, 0.6f), Color(0xFF0A0A0A)))),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+        ) {
+            // top bar
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = { if (pullDown.floatValue > 100f) onClose(); pullDown.floatValue = 0f },
+                            onDragCancel = { pullDown.floatValue = 0f },
+                        ) { _, dy -> pullDown.floatValue += dy }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(40.dp).pressable(onClose), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Modern.Text, modifier = Modifier.size(32.dp))
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ИГРАЕТ ИЗ", style = MaterialTheme.typography.labelSmall, color = Modern.Text.copy(alpha = 0.7f))
+                    Text(
+                        when (playback.track?.source) {
+                            TrackSource.YANDEX -> "Яндекс Музыка · Мне нравится"
+                            TrackSource.TELEGRAM -> "Telegram · чат с ботом"
+                            null -> "Music Collision"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Modern.Text,
+                    )
+                }
+                Box(Modifier.size(40.dp).pressable({ sheet = ModernSheetKind.QUEUE }), contentAlignment = Alignment.Center) {
+                    @Suppress("DEPRECATION")
+                    Icon(Icons.Rounded.QueueMusic, null, tint = Modern.Text)
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+            SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious)
+            Spacer(Modifier.height(28.dp))
+
+            // title + favourite
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedContent(
+                    targetState = playback.track,
+                    transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut()) },
+                    contentKey = { it?.key },
+                    modifier = Modifier.weight(1f),
+                    label = "modernTitle",
+                ) { track ->
+                    Column {
+                        Text(
+                            track?.title ?: "Ничего не играет",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Modern.Text,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (track != null) {
+                                SourceEmblem(track.source, 15.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(track?.performer.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Modern.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                HeartButton(isFavorite, onToggleFavorite)
+            }
+
+            Spacer(Modifier.height(18.dp))
+            ThinSeekBar(progress.coerceIn(0f, 1f), onDrag = { dragging = it }, onSeek = onSeek)
+            Row(Modifier.fillMaxWidth()) {
+                val shown = dragging?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
+                Text(formatMs(shown), style = MaterialTheme.typography.labelSmall, color = Modern.TextDim)
+                Spacer(Modifier.weight(1f))
+                Text("-" + formatMs(playback.durationMs - shown), style = MaterialTheme.typography.labelSmall, color = Modern.TextDim)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                ToggleDot(Icons.Rounded.Shuffle, playback.shuffle, onShuffle)
+                Box(Modifier.size(52.dp).pressable(onPrevious), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.SkipPrevious, null, tint = Modern.Text, modifier = Modifier.size(40.dp))
+                }
+                Box(
+                    Modifier.size(70.dp).shadow(12.dp, CircleShape).background(Color.White, CircleShape).pressable(onToggle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Crossfade(playback.isPlaying, label = "bigPlay") {
+                        if (playback.isBuffering) CircularProgressIndicator(Modifier.size(28.dp), color = Color.Black, strokeWidth = 3.dp)
+                        else Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(40.dp))
+                    }
+                }
+                Box(Modifier.size(52.dp).pressable(onNext), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.SkipNext, null, tint = Modern.Text, modifier = Modifier.size(40.dp))
+                }
+                ToggleDot(if (playback.repeat == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, playback.repeat != RepeatMode.OFF, onRepeat)
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SmallAction(Icons.Rounded.Replay10, null) { onSkipBy(-10_000) }
+                SmallAction(Icons.Rounded.Bedtime, sleepText(sleepTimer), active = sleepTimer.active) { sheet = ModernSheetKind.SLEEP }
+                SmallAction(Icons.Rounded.Speed, if (speed != 1f) speedText(speed) else null, active = speed != 1f) { onSpeed(nextSpeedOf(speed)) }
+                SmallAction(Icons.Rounded.Info, null) { sheet = ModernSheetKind.INFO }
+                SmallAction(Icons.Rounded.Forward10, null) { onSkipBy(10_000) }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+
+    when (sheet) {
+        ModernSheetKind.QUEUE -> ModernSheet({ sheet = null }) {
+            Text("Далее", style = MaterialTheme.typography.titleLarge, color = Modern.Text)
+            Spacer(Modifier.height(8.dp))
+            if (playback.upNext.isEmpty()) Text("Очередь пуста", color = Modern.TextDim, modifier = Modifier.padding(vertical = 20.dp))
+            LazyColumn(Modifier.height(420.dp)) {
+                items(playback.upNext, key = { "${it.index}:${it.track.key}" }) { entry ->
+                    Row(
+                        Modifier.animateItem().fillMaxWidth().pressable({ onQueueItem(entry) }).padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CoverArt(covers[entry.track.key], Modifier.size(44.dp), corner = 4.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.track.title, style = MaterialTheme.typography.titleSmall, color = Modern.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(entry.track.performer, style = MaterialTheme.typography.bodySmall, color = Modern.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.size(36.dp).pressable({ onQueueRemove(entry) }), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Close, null, tint = Modern.TextFaint, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        ModernSheetKind.SLEEP -> ModernSheet({ sheet = null }) {
+            Text("Таймер сна", style = MaterialTheme.typography.titleLarge, color = Modern.Text)
+            Text("Музыка плавно затихнет", style = MaterialTheme.typography.bodySmall, color = Modern.TextDim)
+            Spacer(Modifier.height(8.dp))
+            listOf(15, 30, 45, 60, 90).forEach { m ->
+                SheetRow(Icons.Rounded.Bedtime, "$m минут") { onSleepTimer(m); sheet = null }
+            }
+            SheetRow(Icons.Rounded.MusicNote, "До конца трека") { onSleepTimer(0); sheet = null }
+            if (sleepTimer.active) SheetRow(Icons.Rounded.Close, "Выключить таймер", tint = Modern.Accent) { onSleepTimer(null); sheet = null }
+        }
+        ModernSheetKind.INFO -> ModernSheet({ sheet = null }) {
+            val track = playback.track
+            val context = LocalContext.current
+            val uri = LocalUriHandler.current
+            if (track == null) {
+                Text("Ничего не играет", color = Modern.TextDim)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CoverArt(coverPath, Modifier.size(64.dp), corner = 6.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(track.title, style = MaterialTheme.typography.titleLarge, color = Modern.Text)
+                        Text(track.performer, style = MaterialTheme.typography.bodyMedium, color = Modern.TextDim)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                InfoLine("Длительность", formatMs(if (playback.durationMs > 0) playback.durationMs else track.durationSec * 1000L))
+                InfoLine("Источник", if (track.source == TrackSource.TELEGRAM) "Telegram" else "Яндекс Музыка")
+                if (track.sizeBytes > 0) InfoLine("Размер", "%.1f МБ".format(track.sizeBytes / 1_048_576.0))
+                InfoLine("На телефоне", if (track.localPath != null) "сохранён" else "нет")
+                Spacer(Modifier.height(8.dp))
+                SheetRow(Icons.Rounded.Share, "Поделиться") {
+                    val base = listOf(track.performer, track.title).filter { it.isNotBlank() }.joinToString(" — ")
+                    val text = if (track.source == TrackSource.YANDEX) "$base\nhttps://music.yandex.ru/track/${track.remoteId}" else base
+                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Поделиться"))
+                }
+                if (track.source == TrackSource.YANDEX) {
+                    SheetRow(Icons.Rounded.MusicNote, "Открыть в Яндекс Музыке") { uri.openUri("https://music.yandex.ru/track/${track.remoteId}") }
+                }
+            }
+        }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Modern.TextDim, modifier = Modifier.width(130.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Modern.Text)
+    }
+}
+
+private fun sleepText(t: SleepTimerUi): String? {
+    val endsAt = t.endsAtMs
+    return when {
+        t.endOfTrack -> "трек"
+        endsAt != null -> "${((endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1} мин"
+        else -> null
+    }
+}
+
+private fun speedText(s: Float) = when {
+    s < 0.9f -> "0.75×"
+    s < 1.1f -> "1×"
+    s < 1.4f -> "1.25×"
+    else -> "1.5×"
+}
+
+private fun nextSpeedOf(s: Float) = when {
+    s < 0.9f -> 1f
+    s < 1.1f -> 1.25f
+    s < 1.4f -> 1.5f
+    else -> 0.75f
+}
+
+/** Big cover: shrinks a little on pause, follows the finger and flies away on swipe. */
+@Composable
+private fun SwipeableArtwork(coverPath: String?, playing: Boolean, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val swipe = remember { Animatable(0f) }
+    var switching by remember { mutableStateOf(false) }
+    val toggle by rememberUpdatedState(onToggle)
+    val next by rememberUpdatedState(onNext)
+    val previous by rememberUpdatedState(onPrevious)
+    val pauseScale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow), label = "artScale")
+
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+        val widthPx = constraints.maxWidth.toFloat()
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val f = (abs(swipe.value) / widthPx).coerceIn(0f, 1f)
+                    translationX = swipe.value
+                    rotationZ = swipe.value / widthPx * 8f
+                    scaleX = pauseScale * (1f - f * 0.1f)
+                    scaleY = pauseScale * (1f - f * 0.1f)
+                    alpha = 1f - f * 0.6f
+                }
+                .shadow(if (playing) 28.dp else 12.dp, RoundedCornerShape(10.dp))
+                .pointerInput(Unit) { detectTapGestures(onTap = { if (!switching) toggle() }) }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                val v = swipe.value
+                                if (abs(v) > widthPx * 0.25f) {
+                                    switching = true
+                                    val dir = if (v < 0) -1f else 1f
+                                    swipe.animateTo(dir * widthPx * 1.3f, tween(180, easing = FastOutLinearInEasing))
+                                    if (dir < 0) next() else previous()
+                                    swipe.snapTo(-dir * widthPx * 1.3f)
+                                    swipe.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow))
+                                    switching = false
+                                } else {
+                                    swipe.animateTo(0f, spring(dampingRatio = 0.55f))
+                                }
+                            }
+                        },
+                        onDragCancel = { scope.launch { swipe.animateTo(0f) } },
+                    ) { change, d ->
+                        change.consume()
+                        if (!switching) scope.launch { swipe.snapTo(swipe.value + d) }
+                    }
+                },
+        ) {
+            CoverArt(coverPath, Modifier.fillMaxSize(), corner = 10.dp, iconSize = 96.dp)
+        }
+    }
+}
+
+@Composable
+private fun HeartButton(active: Boolean, onToggle: () -> Unit) {
+    val scale = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(active) {
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        scale.snapTo(0.5f)
+        scale.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 500f))
+    }
+    val tint by animateColorAsState(if (active) Modern.Accent else Modern.Text, label = "heart")
+    Box(Modifier.size(44.dp).pressable(onToggle), contentAlignment = Alignment.Center) {
+        Icon(
+            if (active) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            null,
+            tint = tint,
+            modifier = Modifier.size(28.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+        )
+    }
+}
+
+@Composable
+private fun ToggleDot(icon: ImageVector, active: Boolean, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (active) Modern.Accent else Modern.Text.copy(alpha = 0.75f), label = "toggleDot")
+    Column(Modifier.size(48.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
+        AnimatedVisibility(active, enter = scaleIn() + fadeIn(), exit = fadeOut()) {
+            Box(Modifier.padding(top = 3.dp).size(4.dp).background(Modern.Accent, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(icon: ImageVector, badge: String?, active: Boolean = false, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (active) Modern.Accent else Modern.Text.copy(alpha = 0.75f), label = "smallAction")
+    Column(Modifier.width(56.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        AnimatedVisibility(badge != null) {
+            Text(badge.orEmpty(), style = MaterialTheme.typography.labelSmall, color = Modern.Accent, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** Thin white progress line that thickens while dragging. */
+@Composable
+private fun ThinSeekBar(progress: Float, onDrag: (Float?) -> Unit, onSeek: (Float) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val seek by rememberUpdatedState(onSeek)
+    val dragCb by rememberUpdatedState(onDrag)
+    val thick by animateFloatAsState(if (drag != null) 1f else 0f, label = "thick")
+    val shown = drag ?: progress
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) { detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = (it.x / size.width).coerceIn(0f, 1f); dragCb(drag) },
+                    onDragEnd = { drag?.let(seek); drag = null; dragCb(null) },
+                    onDragCancel = { drag = null; dragCb(null) },
+                ) { change, _ ->
+                    change.consume()
+                    drag = (change.position.x / size.width).coerceIn(0f, 1f)
+                    dragCb(drag)
+                }
+            },
+    ) {
+        val h = (4.dp.toPx() + 3.dp.toPx() * thick)
+        val cy = size.height / 2
+        drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(if (drag != null) Modern.Accent else Color.White, Offset(0f, cy - h / 2), Size(size.width * shown, h), CornerRadius(h / 2))
+        drawCircle(Color.White, 6.dp.toPx() + 3.dp.toPx() * thick, Offset(size.width * shown, cy))
+    }
+}
+
+// ===========================================================================
+// Settings
+// ===========================================================================
+
+@Composable
+fun ModernSettings(
+    theme: AppTheme,
+    onTheme: (AppTheme) -> Unit,
+    botUsername: String,
+    onBotUsernameChange: (String) -> Unit,
+    onReload: () -> Unit,
+    loading: Boolean,
+    account: AccountUi?,
+    cacheSize: Long?,
+    busy: Boolean,
+    onRefreshCache: () -> Unit,
+    onClearCache: () -> Unit,
+    onResetKeys: () -> Unit,
+    onLogOut: () -> Unit,
+    yandex: YandexUi,
+    onYandexLogin: () -> Unit,
+    onYandexCancel: () -> Unit,
+    onYandexReload: () -> Unit,
+    onYandexLogout: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onRefreshCache() }
+    val uri = LocalUriHandler.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Настройки", style = MaterialTheme.typography.displaySmall, color = Modern.Text, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
+
+        Section("Оформление") {
+            ThemePicker(theme, onTheme, modern = true)
+        }
+
+        Section("Бот с музыкой") {
+            OutlinedTextField(
+                value = botUsername,
+                onValueChange = onBotUsernameChange,
+                label = { Text("Username бота") },
+                placeholder = { Text("@music_bot") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Modern.Accent,
+                    focusedLabelColor = Modern.Accent,
+                    cursorColor = Modern.Accent,
+                    unfocusedBorderColor = Modern.Divider,
+                ),
+            )
+            PillButton("Обновить музыку", onReload, loading = loading, modifier = Modifier.fillMaxWidth())
+        }
+
+        Section("Яндекс Музыка") {
+            when {
+                yandex.userCode != null -> {
+                    Text("Скопируй код, открой страницу, войди и введи его:", color = Modern.TextDim, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        yandex.userCode,
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Modern.Accent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    PillButton("Открыть ya.ru/device", {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(yandex.userCode))
+                        uri.openUri(yandex.verificationUrl ?: "https://ya.ru/device")
+                    }, modifier = Modifier.fillMaxWidth())
+                    PillButton("Отмена", onYandexCancel, filled = false, modifier = Modifier.fillMaxWidth())
+                }
+                yandex.connected -> {
+                    Text(if (yandex.loading) "Загружаем «Мне нравится»…" else "Подключено · треков: ${yandex.trackCount}", color = Modern.Text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Обновить", onYandexReload, loading = yandex.loading, modifier = Modifier.weight(1f))
+                        PillButton("Выйти", onYandexLogout, filled = false, modifier = Modifier.weight(1f))
+                    }
+                }
+                else -> {
+                    Text("Добавь треки из «Мне нравится». Нужна подписка Плюс.", color = Modern.TextDim, style = MaterialTheme.typography.bodySmall)
+                    PillButton("Войти через Яндекс", onYandexLogin, loading = yandex.loading, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        Section("Аккаунт Telegram") {
+            Text(account?.name?.ifBlank { null } ?: "—", style = MaterialTheme.typography.titleMedium, color = Modern.Text)
+            if (!account?.phone.isNullOrBlank()) Text(account!!.phone, color = Modern.TextDim, style = MaterialTheme.typography.bodySmall)
+            PillButton("Выйти из Telegram", onLogOut, filled = false, loading = busy, modifier = Modifier.fillMaxWidth())
+        }
+
+        Section("Хранилище") {
+            Text(cacheSize?.let { formatBytesM(it) } ?: "считаем…", style = MaterialTheme.typography.titleMedium, color = Modern.Text)
+            Text("Прослушанные треки сохраняются и играют без интернета", color = Modern.TextDim, style = MaterialTheme.typography.bodySmall)
+            PillButton("Очистить", onClearCache, filled = false, loading = busy, modifier = Modifier.fillMaxWidth())
+        }
+
+        Section("Ключи my.telegram.org") {
+            PillButton("Изменить api_id / api_hash", onResetKeys, filled = false, modifier = Modifier.fillMaxWidth())
+        }
+
+        Text("Music Collision ${BuildConfig.VERSION_NAME}", color = Modern.TextFaint, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Modern.Surface).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, color = Modern.Text)
+        content()
+    }
+}
+
+private fun formatBytesM(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.1f ГБ".format(bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.0f МБ".format(bytes / (1L shl 20).toDouble())
+    else -> "%.0f КБ".format(bytes / 1024.0)
+}
+
+// ===========================================================================
+// Theme picker (used in both themes' settings)
+// ===========================================================================
+
+@Composable
+fun ThemePicker(current: AppTheme, onPick: (AppTheme) -> Unit, modern: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppTheme.entries.forEach { theme ->
+            val selected = theme == current
+            val ring by animateColorAsState(
+                if (selected) (if (modern) Modern.Accent else Juke.NeonCyan) else Color.White.copy(alpha = 0.15f),
+                label = "themeRing",
+            )
+            Column(
+                Modifier.weight(1f).pressable({ onPick(theme) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.62f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(if (selected) 3.dp else 1.dp, ring, RoundedCornerShape(12.dp)),
+                ) {
+                    ThemePreview(theme)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    theme.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) ring else (if (modern) Modern.TextDim else Juke.Mist),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** Tiny drawn preview of each theme. */
+@Composable
+private fun ThemePreview(theme: AppTheme) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        when (theme) {
+            AppTheme.JUKEBOX -> {
+                drawRect(Brush.verticalGradient(listOf(Juke.NightRaised, Juke.Night)))
+                // arch window with neon
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.15f, h * 0.55f)
+                    lineTo(w * 0.15f, h * 0.25f)
+                    arcTo(androidx.compose.ui.geometry.Rect(w * 0.15f, h * 0.08f, w * 0.85f, h * 0.42f), 180f, 180f, false)
+                    lineTo(w * 0.85f, h * 0.55f)
+                    close()
+                }
+                drawPath(p, Juke.NightPanel)
+                drawPath(p, Juke.NeonPink, style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                drawCircle(Juke.Vinyl, w * 0.22f, Offset(w / 2, h * 0.33f))
+                drawCircle(Juke.Cherry, w * 0.07f, Offset(w / 2, h * 0.33f))
+                // title strip
+                drawRoundRect(Juke.Cream, Offset(w * 0.1f, h * 0.62f), Size(w * 0.8f, h * 0.09f), CornerRadius(4f))
+                drawRect(Juke.Cherry, Offset(w * 0.1f, h * 0.63f), Size(w * 0.8f, 2f))
+                drawCircle(Juke.NeonRed, w * 0.1f, Offset(w / 2, h * 0.83f))
+                // bubble tubes
+                drawRect(Juke.NeonCyan.copy(alpha = 0.7f), Offset(0f, 0f), Size(w * 0.04f, h))
+                drawRect(Juke.NeonCyan.copy(alpha = 0.7f), Offset(w * 0.96f, 0f), Size(w * 0.04f, h))
+            }
+            AppTheme.MODERN -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF6B2D5C), Color(0xFF1A1A1A), Color(0xFF0A0A0A))))
+                drawRoundRect(Color(0xFFE8A87C), Offset(w * 0.12f, h * 0.1f), Size(w * 0.76f, w * 0.76f), CornerRadius(8f))
+                drawRoundRect(Color.White, Offset(w * 0.12f, h * 0.6f), Size(w * 0.5f, h * 0.03f), CornerRadius(4f))
+                drawRoundRect(Color.White.copy(alpha = 0.5f), Offset(w * 0.12f, h * 0.65f), Size(w * 0.3f, h * 0.025f), CornerRadius(4f))
+                drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(w * 0.12f, h * 0.72f), Size(w * 0.76f, 4f), CornerRadius(2f))
+                drawRoundRect(Color.White, Offset(w * 0.12f, h * 0.72f), Size(w * 0.35f, 4f), CornerRadius(2f))
+                drawCircle(Color.White, w * 0.1f, Offset(w / 2, h * 0.84f))
+                drawCircle(Modern.Accent, w * 0.025f, Offset(w * 0.85f, h * 0.84f))
+            }
+        }
+    }
+}
