@@ -48,11 +48,17 @@ data class PlaybackUi(
     val shuffle: Boolean = false,
     val repeat: RepeatMode = RepeatMode.OFF,
     val upNext: List<QueueEntry> = emptyList(),
+    val speed: Float = 1f,
 )
+
+/** Sleep timer: either a moment in time or "after this track". */
+data class SleepTimerUi(val endsAtMs: Long? = null, val endOfTrack: Boolean = false) {
+    val active: Boolean get() = endsAtMs != null || endOfTrack
+}
 
 data class AccountUi(val name: String, val phone: String)
 
-enum class SourceFilter { ALL, TELEGRAM, YANDEX }
+enum class SourceFilter { ALL, FAVORITES, TELEGRAM, YANDEX }
 
 data class YandexUi(
     val connected: Boolean = false,
@@ -114,11 +120,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
 
-    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter) { list, q, filter ->
+    private val _favorites = MutableStateFlow(settings.favorites)
+    val favorites = _favorites.asStateFlow()
+
+    private val _sleepTimer = MutableStateFlow(SleepTimerUi())
+    val sleepTimer = _sleepTimer.asStateFlow()
+    private var sleepJob: Job? = null
+
+    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter, _favorites) { list, q, filter, _ ->
         val needle = q.trim()
         list.filter {
             when (filter) {
                 SourceFilter.ALL -> true
+                SourceFilter.FAVORITES -> it.key in _favorites.value
                 SourceFilter.TELEGRAM -> it.source == TrackSource.TELEGRAM
                 SourceFilter.YANDEX -> it.source == TrackSource.YANDEX
             }
@@ -460,6 +474,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 override fun onEvents(player: Player, events: Player.Events) {
                     syncFromPlayer(player)
                 }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    if (_sleepTimer.value.endOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        controller?.pause()
+                        _sleepTimer.value = SleepTimerUi()
+                    }
+                }
             })
             syncFromPlayer(c)
         }, ContextCompat.getMainExecutor(app))
@@ -496,6 +517,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     else -> RepeatMode.OFF
                 },
                 upNext = upNext,
+                speed = p.playbackParameters.speed,
             )
         }
     }
@@ -560,6 +582,76 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleShuffle() {
         controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
+    // ---------- quality-of-life ----------
+
+    fun toggleFavorite(track: Track) {
+        val now = _favorites.value.toMutableSet()
+        if (!now.add(track.key)) now.remove(track.key)
+        _favorites.value = now
+        settings.favorites = now
+    }
+
+    fun skipBy(ms: Long) {
+        val c = controller ?: return
+        val target = (c.currentPosition + ms).coerceAtLeast(0)
+        c.seekTo(if (c.duration > 0) target.coerceAtMost(c.duration - 500) else target)
+    }
+
+    fun setSpeed(speed: Float) {
+        controller?.setPlaybackSpeed(speed)
+    }
+
+    /** Insert right after the current track. */
+    fun playNext(track: Track) {
+        val c = controller ?: return
+        val item = MediaItems.fromTrack(track, _covers.value[track.key])
+        if (c.mediaItemCount == 0) {
+            play(track)
+            return
+        }
+        c.addMediaItem(c.currentMediaItemIndex + 1, item)
+        _error.value = "«${track.title}» сыграет следующим"
+    }
+
+    fun addToQueue(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            play(track)
+            return
+        }
+        c.addMediaItem(MediaItems.fromTrack(track, _covers.value[track.key]))
+        _error.value = "Добавлено в конец очереди"
+    }
+
+    /** minutes > 0: pause after that time; minutes == 0: after the current track; null: cancel. */
+    fun setSleepTimer(minutes: Int?) {
+        sleepJob?.cancel()
+        when {
+            minutes == null -> _sleepTimer.value = SleepTimerUi()
+            minutes == 0 -> _sleepTimer.value = SleepTimerUi(endOfTrack = true)
+            else -> {
+                val endsAt = System.currentTimeMillis() + minutes * 60_000L
+                _sleepTimer.value = SleepTimerUi(endsAtMs = endsAt)
+                sleepJob = viewModelScope.launch {
+                    delay(minutes * 60_000L)
+                    fadeOutAndPause()
+                    _sleepTimer.value = SleepTimerUi()
+                }
+            }
+        }
+    }
+
+    private suspend fun fadeOutAndPause() {
+        val c = controller ?: return
+        val start = c.volume
+        for (i in 10 downTo 0) {
+            c.volume = start * i / 10f
+            delay(300)
+        }
+        c.pause()
+        c.volume = start
     }
 
     fun cycleRepeat() {

@@ -1,16 +1,28 @@
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+
 package com.davoa.musiccollision.ui.screens
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,11 +37,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,29 +53,48 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.palette.graphics.Palette
 import com.davoa.musiccollision.PlaybackUi
 import com.davoa.musiccollision.QueueEntry
 import com.davoa.musiccollision.RepeatMode
+import com.davoa.musiccollision.SleepTimerUi
+import com.davoa.musiccollision.data.Track
+import com.davoa.musiccollision.data.TrackSource
+import com.davoa.musiccollision.ui.components.BrassButton
 import com.davoa.musiccollision.ui.components.PlayerIcon
 import com.davoa.musiccollision.ui.components.PlayerIconView
+import com.davoa.musiccollision.ui.components.SourceEmblem
 import com.davoa.musiccollision.ui.components.Turntable
 import com.davoa.musiccollision.ui.components.VinylRecord
+import com.davoa.musiccollision.ui.components.VuMeter
 import com.davoa.musiccollision.ui.components.brassFrame
 import com.davoa.musiccollision.ui.components.pressable
+import com.davoa.musiccollision.ui.components.rememberCover
 import com.davoa.musiccollision.ui.theme.Saloon
 import com.davoa.musiccollision.ui.theme.TypewriterFont
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class Sheet { QUEUE, SLEEP, INFO }
+
 @Composable
 fun NowPlayingScreen(
     playback: PlaybackUi,
@@ -78,132 +109,292 @@ fun NowPlayingScreen(
     onQueueItem: (QueueEntry) -> Unit,
     onQueueRemove: (QueueEntry) -> Unit,
     covers: Map<String, String>,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onSkipBy: (Long) -> Unit,
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    sleepTimer: SleepTimerUi,
+    onSleepTimer: (Int?) -> Unit,
 ) {
-    var showQueue by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var showRemaining by remember { mutableStateOf(false) }
     val pullDown = remember { mutableFloatStateOf(0f) }
     val progress = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Header: swipe down here to go back to the shelf
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 6.dp)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { if (pullDown.floatValue > 120f) onClose(); pullDown.floatValue = 0f },
-                        onDragCancel = { pullDown.floatValue = 0f },
-                    ) { _, dy -> pullDown.floatValue += dy }
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(44.dp).pressable(onClose), contentAlignment = Alignment.Center) {
-                Text("⌄", style = MaterialTheme.typography.headlineSmall, color = Saloon.ParchmentDark)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("СЕЙЧАС ИГРАЕТ", style = MaterialTheme.typography.titleLarge, color = Saloon.Brass)
-                Text(
-                    if (playback.isBuffering) "ставим иглу…" else "33⅓ об/мин",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Saloon.ParchmentDark,
-                )
-            }
-            Box(Modifier.size(44.dp).pressable({ showQueue = true }), contentAlignment = Alignment.Center) {
-                PlayerIconView(PlayerIcon.QUEUE, Saloon.ParchmentDark, 24.dp)
-            }
-        }
+    // Background glow takes the main colour of the cover
+    val cover = rememberCover(coverPath)
+    val accent = rememberCoverAccent(cover)
+    val glow by animateColorAsState(accent ?: Saloon.Whiskey, tween(900), label = "glow")
 
-        Spacer(Modifier.height(8.dp))
-        Turntable(
-            playing = playback.isPlaying,
-            progress = progress,
-            coverPath = coverPath,
-            onTogglePlay = onToggle,
-            onNext = onNext,
-            onPrevious = onPrevious,
-        )
-        Spacer(Modifier.height(18.dp))
-
-        // Title — slides when the track changes
-        AnimatedContent(
-            targetState = playback.track,
-            transitionSpec = {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
-            },
-            contentKey = { it?.key },
-            label = "title",
-        ) { track ->
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    track?.title ?: "Выбери пластинку на полке",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Saloon.Cream,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    track?.performer?.ifBlank { null } ?: "Music Collision",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Saloon.ParchmentDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Slider(
-            value = dragging ?: progress.coerceIn(0f, 1f),
-            onValueChange = { dragging = it },
-            onValueChangeFinished = { dragging?.let(onSeek); dragging = null },
-            colors = SliderDefaults.colors(
-                thumbColor = Saloon.Brass,
-                activeTrackColor = Saloon.Whiskey,
-                inactiveTrackColor = Saloon.WoodDarkest,
-            ),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val shown = dragging?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
-            Text(formatMs(shown), style = MaterialTheme.typography.labelMedium.copy(fontFamily = TypewriterFont), color = Saloon.ParchmentDark)
-            Text(formatMs(playback.durationMs), style = MaterialTheme.typography.labelMedium.copy(fontFamily = TypewriterFont), color = Saloon.ParchmentDark)
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ToggleIcon(PlayerIcon.SHUFFLE, playback.shuffle, onShuffle)
-            SmallControl(PlayerIcon.PREVIOUS, onPrevious)
-            BigPlayButton(playback.isPlaying, onToggle)
-            SmallControl(PlayerIcon.NEXT, onNext)
-            ToggleIcon(
-                if (playback.repeat == RepeatMode.ONE) PlayerIcon.REPEAT_ONE else PlayerIcon.REPEAT,
-                playback.repeat != RepeatMode.OFF,
-                onRepeat,
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                Brush.radialGradient(
+                    listOf(glow.copy(alpha = 0.45f), glow.copy(alpha = 0.12f), Color.Transparent),
+                    center = Offset(size.width / 2, size.height * 0.32f),
+                    radius = size.width * 0.95f,
+                ),
             )
         }
-        Spacer(Modifier.height(16.dp))
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Header: swipe down here to go back to the shelf
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (pullDown.floatValue > 120f) onClose()
+                                pullDown.floatValue = 0f
+                            },
+                            onDragCancel = { pullDown.floatValue = 0f },
+                        ) { _, dy -> pullDown.floatValue += dy }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RoundIcon(onClose) { Text("⌄", style = MaterialTheme.typography.headlineSmall, color = Saloon.ParchmentDark) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("СЕЙЧАС ИГРАЕТ", style = MaterialTheme.typography.titleLarge, color = Saloon.Brass)
+                    AnimatedContent(
+                        targetState = if (playback.isBuffering) "ставим иглу…" else rpmLabel(speed),
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "sub",
+                    ) {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = Saloon.ParchmentDark)
+                    }
+                }
+                RoundIcon({ sheet = Sheet.QUEUE }) { PlayerIconView(PlayerIcon.QUEUE, Saloon.ParchmentDark, 22.dp) }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Turntable(
+                playing = playback.isPlaying,
+                progress = progress,
+                buffering = playback.isBuffering,
+                coverPath = coverPath,
+                onTogglePlay = onToggle,
+                onNext = onNext,
+                onPrevious = onPrevious,
+            )
+            Text(
+                "нажми на проигрыватель — пауза · смахни — следующий",
+                style = MaterialTheme.typography.labelSmall,
+                color = Saloon.InkSoft,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+
+            // Title — slides when the track changes; long titles scroll
+            AnimatedContent(
+                targetState = playback.track,
+                transitionSpec = {
+                    (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
+                },
+                contentKey = { it?.key },
+                label = "title",
+            ) { track ->
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        track?.title ?: "Выбери пластинку на полке",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Saloon.Cream,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (track != null) {
+                            SourceEmblem(track.source, 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            track?.performer?.ifBlank { null } ?: "Music Collision",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Saloon.ParchmentDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Slider(
+                value = dragging ?: progress.coerceIn(0f, 1f),
+                onValueChange = { dragging = it },
+                onValueChangeFinished = {
+                    dragging?.let(onSeek)
+                    dragging = null
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = Saloon.Brass,
+                    activeTrackColor = glow,
+                    inactiveTrackColor = Saloon.WoodDarkest,
+                ),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val shown = dragging?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
+                val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = TypewriterFont)
+                Text(formatMs(shown), style = timeStyle, color = Saloon.ParchmentDark)
+                Text(
+                    if (showRemaining) "-" + formatMs(playback.durationMs - shown) else formatMs(playback.durationMs),
+                    style = timeStyle,
+                    color = Saloon.ParchmentDark,
+                    modifier = Modifier.pointerInput(Unit) { detectTapGestures { showRemaining = !showRemaining } },
+                )
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToggleIcon(PlayerIcon.SHUFFLE, playback.shuffle, onShuffle)
+                SmallControl(PlayerIcon.PREVIOUS, onPrevious)
+                BigPlayButton(playback.isPlaying, onToggle)
+                SmallControl(PlayerIcon.NEXT, onNext)
+                ToggleIcon(
+                    if (playback.repeat == RepeatMode.ONE) PlayerIcon.REPEAT_ONE else PlayerIcon.REPEAT,
+                    playback.repeat != RepeatMode.OFF,
+                    onRepeat,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            // Quality-of-life row
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .shadow(6.dp, RoundedCornerShape(16.dp))
+                    .background(Saloon.WoodDarkest.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+                    .brassFrame(corner = 40f, rivets = false)
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tool(if (isFavorite) "★" else "☆", "Избранное", active = isFavorite, onClick = onToggleFavorite)
+                Tool("⟲", "−10 с", onClick = { onSkipBy(-10_000) })
+                Tool("☾", sleepLabel(sleepTimer), active = sleepTimer.active, onClick = { sheet = Sheet.SLEEP })
+                Tool(speedLabel(speed), "Скорость", active = speed != 1f, onClick = { onSpeed(nextSpeed(speed)) })
+                Tool("⟳", "+10 с", onClick = { onSkipBy(10_000) })
+                Tool("ⓘ", "О треке", onClick = { sheet = Sheet.INFO })
+            }
+
+            Spacer(Modifier.height(14.dp))
+            // Pair of analog VU meters
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                VuMeter(playback.isPlaying, seed = 1, label = "LEFT", modifier = Modifier.weight(1f).height(74.dp))
+                VuMeter(playback.isPlaying, seed = 7, label = "RIGHT", modifier = Modifier.weight(1f).height(74.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+        }
     }
 
-    if (showQueue) {
+    sheet?.let { current ->
         ModalBottomSheet(
-            onDismissRequest = { showQueue = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+            onDismissRequest = { sheet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = current != Sheet.QUEUE),
             containerColor = Saloon.WoodDark,
             contentColor = Saloon.Cream,
         ) {
-            QueueSheet(playback.upNext, covers, onQueueItem, onQueueRemove)
+            when (current) {
+                Sheet.QUEUE -> QueueSheet(playback.upNext, covers, onQueueItem, onQueueRemove)
+                Sheet.SLEEP -> SleepSheet(sleepTimer) { minutes ->
+                    onSleepTimer(minutes)
+                    sheet = null
+                }
+                Sheet.INFO -> InfoSheet(playback.track, playback.durationMs)
+            }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun rememberCoverAccent(cover: ImageBitmap?): Color? {
+    val color by produceState<Color?>(null, cover) {
+        value = cover?.let { bmp ->
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    val p = Palette.from(bmp.asAndroidBitmap()).maximumColorCount(12).generate()
+                    val rgb = p.vibrantSwatch?.rgb ?: p.mutedSwatch?.rgb ?: p.dominantSwatch?.rgb
+                    rgb?.let { Color(it) }
+                }.getOrNull()
+            }
+        }
+    }
+    return color
+}
+
+private fun rpmLabel(speed: Float): String = when {
+    speed >= 1.4f -> "78 об/мин"
+    speed > 1.1f -> "45 об/мин"
+    speed < 0.9f -> "16 об/мин"
+    else -> "33⅓ об/мин"
+}
+
+private fun speedLabel(speed: Float): String = when {
+    speed < 0.9f -> "0.75×"
+    speed < 1.1f -> "1×"
+    speed < 1.4f -> "1.25×"
+    else -> "1.5×"
+}
+
+private fun nextSpeed(speed: Float): Float = when {
+    speed < 0.9f -> 1f
+    speed < 1.1f -> 1.25f
+    speed < 1.4f -> 1.5f
+    else -> 0.75f
+}
+
+private fun sleepLabel(t: SleepTimerUi): String {
+    val endsAt = t.endsAtMs
+    return when {
+        t.endOfTrack -> "до конца"
+        endsAt != null -> "${((endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1} мин"
+        else -> "Таймер"
+    }
+}
+
+@Composable
+private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(42.dp)
+            .background(Saloon.WoodDarkest.copy(alpha = 0.5f), CircleShape)
+            .border(1.dp, Saloon.BrassDim.copy(alpha = 0.5f), CircleShape)
+            .pressable(onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun Tool(symbol: String, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val color by animateColorAsState(if (active) Saloon.Brass else Saloon.ParchmentDark, label = "tool")
+    Column(
+        Modifier.width(54.dp).pressable(onClick).padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedContent(
+            targetState = symbol,
+            transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
+            label = "toolSymbol",
+        ) {
+            Text(it, color = color, fontSize = 20.sp, maxLines = 1)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 
@@ -212,8 +403,8 @@ fun BigPlayButton(playing: Boolean, onClick: () -> Unit, size: Int = 76) {
     Box(
         Modifier
             .size(size.dp)
-            .shadow(12.dp, CircleShape)
-            .background(Brush.radialGradient(listOf(Saloon.Burgundy, androidx.compose.ui.graphics.Color(0xFF4A1414))), CircleShape)
+            .shadow(14.dp, CircleShape)
+            .background(Brush.radialGradient(listOf(Saloon.Burgundy, Color(0xFF4A1414))), CircleShape)
             .brassFrame(corner = size * 3f, rivets = false)
             .pressable(onClick),
         contentAlignment = Alignment.Center,
@@ -247,6 +438,11 @@ private fun ToggleIcon(icon: PlayerIcon, active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun SheetTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, color = Saloon.Brass, modifier = Modifier.padding(bottom = 10.dp))
+}
+
+@Composable
 private fun QueueSheet(
     upNext: List<QueueEntry>,
     covers: Map<String, String>,
@@ -254,8 +450,7 @@ private fun QueueSheet(
     onRemove: (QueueEntry) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text("ДАЛЕЕ В ОЧЕРЕДИ", style = MaterialTheme.typography.titleLarge, color = Saloon.Brass)
-        Spacer(Modifier.height(8.dp))
+        SheetTitle("ДАЛЕЕ В ОЧЕРЕДИ · ${upNext.size}")
         if (upNext.isEmpty()) {
             Text("Очередь пуста", color = Saloon.ParchmentDark, modifier = Modifier.padding(vertical = 24.dp))
         }
@@ -274,12 +469,26 @@ private fun QueueSheet(
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    VinylRecord(size = 36.dp, spinning = false, coverPath = covers[entry.track.key])
+                    VinylRecord(size = 38.dp, spinning = false, coverPath = covers[entry.track.key])
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(entry.track.title, color = Saloon.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        if (entry.track.performer.isNotBlank()) {
-                            Text(entry.track.performer, color = Saloon.ParchmentDark, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            entry.track.title,
+                            color = Saloon.Cream,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SourceEmblem(entry.track.source, 12.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                entry.track.performer.ifBlank { "—" },
+                                color = Saloon.ParchmentDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
                     Box(Modifier.size(36.dp).pressable({ onRemove(entry) }), contentAlignment = Alignment.Center) {
@@ -288,6 +497,77 @@ private fun QueueSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SleepSheet(current: SleepTimerUi, onPick: (Int?) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SheetTitle("ТАЙМЕР СНА")
+        Text("Музыка плавно затихнет и встанет на паузу", style = MaterialTheme.typography.bodySmall, color = Saloon.ParchmentDark)
+        listOf(15, 30, 45, 60, 90).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { m ->
+                    BrassButton("$m мин", { onPick(m) }, Modifier.weight(1f), container = Saloon.WoodLight)
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        BrassButton("До конца трека", { onPick(0) })
+        AnimatedVisibility(current.active, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
+            BrassButton("Выключить таймер", { onPick(null) }, container = Saloon.WoodLight)
+        }
+    }
+}
+
+@Composable
+private fun InfoSheet(track: Track?, durationMs: Long) {
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SheetTitle("О ТРЕКЕ")
+        if (track == null) {
+            Text("Ничего не играет", color = Saloon.ParchmentDark)
+            return@Column
+        }
+        InfoLine("Название", track.title)
+        InfoLine("Исполнитель", track.performer.ifBlank { "—" })
+        InfoLine("Длительность", formatMs(if (durationMs > 0) durationMs else track.durationSec * 1000L))
+        InfoLine("Источник", if (track.source == TrackSource.TELEGRAM) "Telegram (чат с ботом)" else "Яндекс Музыка · «Мне нравится»")
+        if (track.sizeBytes > 0) InfoLine("Размер", "%.1f МБ".format(track.sizeBytes / 1_048_576.0))
+        InfoLine("На телефоне", if (track.localPath != null) "сохранён" else "нет, играет из сети")
+        Spacer(Modifier.height(6.dp))
+        BrassButton("Поделиться", {
+            val base = listOf(track.performer, track.title).filter { it.isNotBlank() }.joinToString(" — ")
+            val text = if (track.source == TrackSource.YANDEX) "$base\nhttps://music.yandex.ru/track/${track.remoteId}" else base
+            context.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
+                    "Поделиться треком",
+                ),
+            )
+        })
+        if (track.source == TrackSource.YANDEX) {
+            BrassButton(
+                "Открыть в Яндекс Музыке",
+                { uri.openUri("https://music.yandex.ru/track/${track.remoteId}") },
+                container = Saloon.WoodLight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Saloon.ParchmentDark, modifier = Modifier.width(120.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Saloon.Cream)
     }
 }
 

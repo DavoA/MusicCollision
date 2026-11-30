@@ -18,6 +18,10 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_YANDEX, null)
         set(value) = prefs.edit().putString(KEY_YANDEX, value).apply()
 
+    var favorites: Set<String>
+        get() = prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_FAVORITES, value).apply()
+
     fun saveKeys(apiId: Int, apiHash: String) {
         prefs.edit().putInt(KEY_API_ID, apiId).putString(KEY_API_HASH, apiHash).apply()
     }
@@ -31,5 +35,6 @@ class AppSettings(context: Context) {
         const val KEY_API_HASH = "api_hash"
         const val KEY_BOT = "bot_username"
         const val KEY_YANDEX = "yandex_token"
+        const val KEY_FAVORITES = "favorites"
     }
 }

@@ -45,6 +45,7 @@ import kotlin.math.sin
 fun Turntable(
     playing: Boolean,
     progress: Float,
+    buffering: Boolean = false,
     coverPath: String?,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -53,7 +54,12 @@ fun Turntable(
 ) {
     val spin = rememberSpinAngle(playing)
     val cover = rememberCover(coverPath)
-    val armTarget = if (playing) 20f + 15f * progress.coerceIn(0f, 1f) else 2f
+    // rest → hover above the record while loading → on the groove, creeping inward with progress
+    val armTarget = when {
+        buffering -> 14f
+        playing -> 20f + 15f * progress.coerceIn(0f, 1f)
+        else -> 2f
+    }
     val arm by animateFloatAsState(
         armTarget,
         spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessVeryLow),
@@ -86,6 +92,23 @@ fun Turntable(
     ) {
         // plinth
         Canvas(Modifier.fillMaxSize()) { drawPlinth() }
+        // strobe dots on the platter rim (rotate with the platter)
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationZ = spin.floatValue
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(RECORD_CX, RECORD_CY)
+                },
+        ) {
+            val c = Offset(size.width * RECORD_CX, size.height * RECORD_CY)
+            val rr = size.width * (RECORD_R + 0.016f)
+            for (i in 0 until 72) {
+                val a = Math.toRadians(i * 5.0)
+                val p = Offset(c.x + (rr * kotlin.math.cos(a)).toFloat(), c.y + (rr * kotlin.math.sin(a)).toFloat())
+                drawCircle(if (i % 2 == 0) Saloon.Brass else Saloon.BrassDim.copy(alpha = 0.5f), size.width * 0.0045f, p)
+            }
+        }
         // platter + record (rotating around its own center)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val side = maxWidth * (RECORD_R * 2)

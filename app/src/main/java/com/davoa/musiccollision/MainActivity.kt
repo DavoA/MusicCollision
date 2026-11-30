@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.woodPlanks
+import com.davoa.musiccollision.ui.components.LampGlow
+import com.davoa.musiccollision.ui.components.DustMotes
 import com.davoa.musiccollision.ui.screens.CodeScreen
 import com.davoa.musiccollision.ui.screens.KeysScreen
 import com.davoa.musiccollision.ui.screens.MainScaffold
@@ -57,9 +59,15 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             SaloonTheme {
-                Box(Modifier.fillMaxSize().woodPlanks().systemBarsPadding()) {
-                    AppRoot(vm)
-                    ErrorBanner(vm)
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().woodPlanks()) {
+                        LampGlow()
+                        DustMotes()
+                    }
+                    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                        AppRoot(vm)
+                        ErrorBanner(vm)
+                    }
                 }
             }
         }
@@ -110,6 +118,8 @@ private fun LibraryRoute(vm: MainViewModel) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val sourceFilter by vm.sourceFilter.collectAsStateWithLifecycle()
     val yandex by vm.yandexUi.collectAsStateWithLifecycle()
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val sleepTimer by vm.sleepTimer.collectAsStateWithLifecycle()
     val currentCover = playback.track?.let { covers[it.key] }
 
     MainScaffold(
@@ -135,6 +145,11 @@ private fun LibraryRoute(vm: MainViewModel) {
                 sourceFilter = sourceFilter,
                 onSourceFilter = vm::setSourceFilter,
                 hasYandex = yandex.connected,
+                favorites = favorites,
+                onToggleFavorite = vm::toggleFavorite,
+                onPlayNext = vm::playNext,
+                onAddToQueue = vm::addToQueue,
+                onOpenPlayer = { tab = Tab.NOW },
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -149,6 +164,13 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onQueueItem = vm::playQueueEntry,
                 onQueueRemove = vm::removeFromQueue,
                 covers = covers,
+                isFavorite = playback.track?.let { it.key in favorites } == true,
+                onToggleFavorite = { playback.track?.let(vm::toggleFavorite) },
+                onSkipBy = vm::skipBy,
+                speed = playback.speed,
+                onSpeed = vm::setSpeed,
+                sleepTimer = sleepTimer,
+                onSleepTimer = vm::setSleepTimer,
             )
             Tab.SETTINGS -> SettingsScreen(
                 botUsername = botUsername,
