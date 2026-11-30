@@ -194,6 +194,8 @@ private fun LibraryRoute(vm: MainViewModel) {
     val waveActive by vm.waveActive.collectAsStateWithLifecycle()
     val waveLoading by vm.waveLoading.collectAsStateWithLifecycle()
     val side by vm.side.collectAsStateWithLifecycle()
+    val likedKeys by vm.likedKeys.collectAsStateWithLifecycle()
+    val currentLiked = playback.track?.let { it.key in likedKeys } == true
     val sound: @Composable () -> Unit = {
         SoundSettings(
             crossfade, vm::setCrossfade, visualizerOn, vm::setVisualizer, { showEq = true }, fStyle,
@@ -235,6 +237,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onWave = vm::startWave,
                     waveActive = waveActive,
                     waveLoading = waveLoading,
+                    likedKeys = likedKeys,
+                    onToggleLike = vm::toggleYandexLike,
                 )
                 Tab.NOW -> ModernNowPlaying(
                     playback = playback,
@@ -259,6 +263,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onLyrics = { showLyrics = true },
                     onEqualizer = { showEq = true },
                     spectrum = liveSpectrum,
+                    isLiked = currentLiked,
+                    onToggleLike = { playback.track?.let(vm::toggleYandexLike) },
                     side = side,
                     onFlip = vm::flipCassette,
                 )
@@ -324,6 +330,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onWave = vm::startWave,
                 waveActive = waveActive,
                 waveLoading = waveLoading,
+                likedKeys = likedKeys,
+                onToggleLike = vm::toggleYandexLike,
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -348,6 +356,8 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onLyrics = { showLyrics = true },
                 onEqualizer = { showEq = true },
                 spectrum = liveSpectrum,
+                isLiked = currentLiked,
+                onToggleLike = { playback.track?.let(vm::toggleYandexLike) },
             )
             Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
                 NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)

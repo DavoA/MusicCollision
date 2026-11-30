@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -757,24 +758,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- quality-of-life ----------
 
+    /** ★ — the app's own favourites (local, any source). */
     fun toggleFavorite(track: Track) {
         val now = _favorites.value.toMutableSet()
-        val adding = now.add(track.key)
-        if (!adding) now.remove(track.key)
+        if (!now.add(track.key)) now.remove(track.key)
         _favorites.value = now
         settings.favorites = now
-        // A Yandex track that isn't in «Мне нравится» yet (e.g. from «Моя волна») → like it in Yandex too
-        if (adding && track.source == com.davoa.musiccollision.data.TrackSource.YANDEX && _ymTracks.value.none { it.key == track.key }) {
-            viewModelScope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { yandex.like(track.remoteId, track.albumId, true) }.isSuccess }
-                if (ok) {
-                    setYm(listOf(track.copy(date = (System.currentTimeMillis() / 1000).toInt())) + _ymTracks.value)
-                    _yandexUi.update { it.copy(trackCount = _ymTracks.value.size) }
-                    _error.value = "Добавлено в «Мне нравится»"
-                } else {
-                    _error.value = "Не получилось добавить в «Мне нравится»"
-                }
+    }
+
+    /** Keys of tracks that are in Yandex «Мне нравится». */
+    val likedKeys: StateFlow<Set<String>> = _ymTracks
+        .map { list -> list.map { it.key }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** ♥ — like / unlike in Yandex Music «Мне нравится» (Yandex tracks only). */
+    fun toggleYandexLike(track: Track) {
+        if (track.source != com.davoa.musiccollision.data.TrackSource.YANDEX) return
+        val liked = _ymTracks.value.any { it.key == track.key }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { yandex.like(track.remoteId, track.albumId, !liked) }.isSuccess }
+            if (!ok) {
+                _error.value = "Яндекс не ответил, попробуй ещё раз"
+                return@launch
             }
+            if (liked) {
+                setYm(_ymTracks.value.filterNot { it.key == track.key })
+                extraTracks[track.key] = track // keep it playable in the current queue
+                _error.value = "Убрано из «Мне нравится»"
+            } else {
+                setYm(listOf(track.copy(date = (System.currentTimeMillis() / 1000).toInt())) + _ymTracks.value)
+                _error.value = "Добавлено в «Мне нравится»"
+            }
+            _yandexUi.update { it.copy(trackCount = _ymTracks.value.size) }
         }
     }
 

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import com.davoa.musiccollision.ui.components.JukeIcon
@@ -142,6 +144,8 @@ fun NowPlayingScreen(
     onLyrics: () -> Unit = {},
     onEqualizer: () -> Unit = {},
     spectrum: FloatArray? = null,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
 ) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -267,6 +271,15 @@ fun NowPlayingScreen(
                 }
                 if (track != null) {
                     FavoriteButton(isFavorite, onToggleFavorite, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
+                    if (track.source == com.davoa.musiccollision.data.TrackSource.YANDEX) {
+                        // ♥ = «Мне нравится» in Yandex
+                        Icon(
+                            if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Мне нравится",
+                            tint = if (isLiked) Juke.Cherry else Juke.InkSoft,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp).size(28.dp).pressable(onToggleLike),
+                        )
+                    }
                 }
                 }
             }

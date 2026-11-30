@@ -88,6 +88,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -355,6 +357,8 @@ fun ModernShelf(
     onWave: () -> Unit = {},
     waveActive: Boolean = false,
     waveLoading: Boolean = false,
+    likedKeys: Set<String> = emptySet(),
+    onToggleLike: (Track) -> Unit = {},
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val headerColor = rememberAccentOf(playback.track?.let { covers[it.key] })
@@ -462,6 +466,8 @@ fun ModernShelf(
                         isFavorite = track.key in favorites,
                         onClick = { onPlay(track) },
                         onMore = { actionsFor = track },
+                        isLiked = track.key in likedKeys,
+                        onToggleFavorite = { onToggleFavorite(track) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -479,6 +485,8 @@ fun ModernShelf(
             onPlayNext = { onPlayNext(track); actionsFor = null },
             onAddToQueue = { onAddToQueue(track); actionsFor = null },
             onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
+            isLiked = track.key in likedKeys,
+            onToggleLike = { onToggleLike(track); actionsFor = null },
         )
     }
 }
@@ -603,6 +611,8 @@ private fun ModernTrackRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    isLiked: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     Row(
@@ -637,7 +647,7 @@ private fun ModernTrackRow(
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isFavorite) {
+                if (isLiked) {
                     Icon(Icons.Rounded.Favorite, null, tint = Modern.Accent, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
                 }
@@ -652,6 +662,7 @@ private fun ModernTrackRow(
                 )
             }
         }
+        HeartButton(isFavorite, onToggleFavorite, Icons.Rounded.Star, Icons.Rounded.StarBorder, activeTint = Modern.Accent2, size = 22.dp)
         Box(Modifier.size(40.dp).pressable(onMore), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.MoreVert, null, tint = Modern.TextDim)
         }
@@ -710,6 +721,8 @@ private fun ModernActionsSheet(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onToggleFavorite: () -> Unit,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
 ) {
     ModernSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -729,11 +742,19 @@ private fun ModernActionsSheet(
         @Suppress("DEPRECATION")
         SheetRow(Icons.Rounded.PlaylistAdd, "Добавить в очередь", onClick = onAddToQueue)
         SheetRow(
-            if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            if (isFavorite) "Убрать из избранного" else "Добавить в избранное",
-            tint = if (isFavorite) Modern.Accent else Modern.Text,
+            if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            if (isFavorite) "Убрать из избранного" else "В избранное",
+            tint = if (isFavorite) Modern.Accent2 else Modern.Text,
             onClick = onToggleFavorite,
         )
+        if (track.source == TrackSource.YANDEX) {
+            SheetRow(
+                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (isLiked) "Убрать из «Мне нравится»" else "Добавить в «Мне нравится»",
+                tint = if (isLiked) Modern.Accent else Modern.Text,
+                onClick = onToggleLike,
+            )
+        }
     }
 }
 
@@ -769,6 +790,8 @@ fun ModernNowPlaying(
     spectrum: FloatArray? = null,
     side: Char = 'A',
     onFlip: () -> Unit = {},
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
 ) {
     val accent = rememberAccentOf(coverPath)
     var sheet by remember { mutableStateOf<ModernSheetKind?>(null) }
@@ -877,7 +900,11 @@ fun ModernNowPlaying(
                         }
                     }
                 }
-                HeartButton(isFavorite, onToggleFavorite)
+                // ★ = favourites in the app, ♥ = «Мне нравится» in Yandex (Yandex tracks only)
+                HeartButton(isFavorite, onToggleFavorite, Icons.Rounded.Star, Icons.Rounded.StarBorder, activeTint = Modern.Accent2)
+                if (playback.track?.source == TrackSource.YANDEX) {
+                    HeartButton(isLiked, onToggleLike)
+                }
             }
 
             Spacer(Modifier.height(18.dp))
@@ -1095,7 +1122,14 @@ private fun SwipeableArtwork(
 }
 
 @Composable
-private fun HeartButton(active: Boolean, onToggle: () -> Unit) {
+private fun HeartButton(
+    active: Boolean,
+    onToggle: () -> Unit,
+    on: ImageVector = Icons.Rounded.Favorite,
+    off: ImageVector = Icons.Rounded.FavoriteBorder,
+    activeTint: Color = Modern.Accent,
+    size: Dp = 28.dp,
+) {
     val scale = remember { Animatable(1f) }
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(active) {
@@ -1106,13 +1140,13 @@ private fun HeartButton(active: Boolean, onToggle: () -> Unit) {
         scale.snapTo(0.5f)
         scale.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 500f))
     }
-    val tint by animateColorAsState(if (active) Modern.Accent else Modern.Text, label = "heart")
-    Box(Modifier.size(44.dp).pressable(onToggle), contentAlignment = Alignment.Center) {
+    val tint by animateColorAsState(if (active) activeTint else Modern.Text, label = "heart")
+    Box(Modifier.size(size + 14.dp).pressable(onToggle), contentAlignment = Alignment.Center) {
         Icon(
-            if (active) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            if (active) on else off,
             null,
             tint = tint,
-            modifier = Modifier.size(28.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+            modifier = Modifier.size(size).graphicsLayer { scaleX = scale.value; scaleY = scale.value },
         )
     }
 }

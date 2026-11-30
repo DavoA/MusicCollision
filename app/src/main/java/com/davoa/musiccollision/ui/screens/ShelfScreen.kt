@@ -55,6 +55,8 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -133,6 +135,8 @@ fun ShelfScreen(
     onWave: () -> Unit = {},
     waveActive: Boolean = false,
     waveLoading: Boolean = false,
+    likedKeys: Set<String> = emptySet(),
+    onToggleLike: (Track) -> Unit = {},
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val gridState = rememberLazyGridState()
@@ -221,6 +225,8 @@ fun ShelfScreen(
                         onClick = { onPlay(track) },
                         onToggleFavorite = { onToggleFavorite(track) },
                         onLongPress = { actionsFor = track },
+                        isLiked = track.key in likedKeys,
+                        onToggleLike = { onToggleLike(track) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -238,6 +244,8 @@ fun ShelfScreen(
             onPlayNext = { onPlayNext(track); actionsFor = null },
             onAddToQueue = { onAddToQueue(track); actionsFor = null },
             onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
+            isLiked = track.key in likedKeys,
+            onToggleLike = { onToggleLike(track); actionsFor = null },
         )
     }
 }
@@ -266,6 +274,8 @@ private fun TrackActionsSheet(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onToggleFavorite: () -> Unit,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Juke.NightPanel, contentColor = Juke.Cream) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -288,6 +298,13 @@ private fun TrackActionsSheet(
             @Suppress("DEPRECATION")
             ActionRow(Icons.Rounded.PlaylistAdd, "Добавить в конец очереди", onAddToQueue)
             ActionRow(if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (isFavorite) "Убрать из избранного" else "В избранное", onToggleFavorite)
+            if (track.source == TrackSource.YANDEX) {
+                ActionRow(
+                    if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (isLiked) "Убрать из «Мне нравится»" else "Добавить в «Мне нравится»",
+                    onToggleLike,
+                )
+            }
         }
     }
 }
@@ -492,6 +509,8 @@ private fun SelectionStrip(
     onToggleFavorite: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val neon by rememberNeonColor()
@@ -538,6 +557,15 @@ private fun SelectionStrip(
                 Spacer(Modifier.weight(1f))
                 SourceEmblem(track.source, 18.dp)
                 Spacer(Modifier.width(4.dp))
+                if (track.source == TrackSource.YANDEX) {
+                    Icon(
+                        if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        null,
+                        tint = if (isLiked) Juke.Cherry else Juke.InkSoft,
+                        modifier = Modifier.size(20.dp).pressable(onToggleLike),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                }
                 Crossfade(isFavorite, label = "fav") { fav ->
                     Icon(
                         if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
