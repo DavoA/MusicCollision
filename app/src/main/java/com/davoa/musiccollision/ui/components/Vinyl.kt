@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.shape.CircleShape
-import com.davoa.musiccollision.ui.theme.Saloon
+import com.davoa.musiccollision.ui.theme.Juke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -113,11 +113,11 @@ internal fun DrawScope.drawVinyl(cover: ImageBitmap?) {
     val r = min(size.width, size.height) / 2f
     val c = Offset(size.width / 2f, size.height / 2f)
 
-    drawCircle(Saloon.Vinyl, r, c)
+    drawCircle(Juke.Vinyl, r, c)
     // grooves
     var gr = r * 0.95f
     while (gr > r * 0.42f) {
-        drawCircle(Saloon.VinylGroove, gr, c, style = Stroke(width = 1f))
+        drawCircle(Juke.VinylGroove, gr, c, style = Stroke(width = 1f))
         gr -= r * 0.045f
     }
     // light reflection
@@ -145,14 +145,14 @@ internal fun DrawScope.drawVinyl(cover: ImageBitmap?) {
             dstSize = IntSize((labelR * 2).toInt(), (labelR * 2).toInt()),
         )
         drawContext.canvas.restore()
-        drawCircle(Saloon.Brass, labelR, c, style = Stroke(width = r * 0.025f))
+        drawCircle(Juke.Cream, labelR, c, style = Stroke(width = r * 0.025f))
     } else {
-        drawCircle(Saloon.Burgundy, labelR, c)
-        drawCircle(Saloon.Brass, labelR * 0.92f, c, style = Stroke(width = r * 0.012f))
-        drawStar(c, labelR * 0.55f, Saloon.Brass)
+        drawCircle(Juke.Cherry, labelR, c)
+        drawCircle(Juke.Cream, labelR * 0.92f, c, style = Stroke(width = r * 0.012f))
+        drawStar(c, labelR * 0.55f, Juke.Cream)
     }
     // spindle hole
-    drawCircle(Saloon.WoodDarkest, r * 0.035f, c)
+    drawCircle(Juke.Night, r * 0.035f, c)
 }
 
 private fun DrawScope.drawStar(center: Offset, radius: Float, color: Color) {

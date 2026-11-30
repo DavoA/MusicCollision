@@ -78,18 +78,22 @@ import com.davoa.musiccollision.RepeatMode
 import com.davoa.musiccollision.SleepTimerUi
 import com.davoa.musiccollision.data.Track
 import com.davoa.musiccollision.data.TrackSource
-import com.davoa.musiccollision.ui.components.BrassButton
+import com.davoa.musiccollision.ui.components.ButtonStyle
+import com.davoa.musiccollision.ui.components.JukeButton
+import com.davoa.musiccollision.ui.components.JukeboxDeck
+import com.davoa.musiccollision.ui.components.SpeakerGrille
+import com.davoa.musiccollision.ui.components.TitleStrip
+import com.davoa.musiccollision.ui.components.chromeFrame
+import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.components.rememberNeonColor
 import com.davoa.musiccollision.ui.components.PlayerIcon
 import com.davoa.musiccollision.ui.components.PlayerIconView
 import com.davoa.musiccollision.ui.components.SourceEmblem
-import com.davoa.musiccollision.ui.components.Turntable
 import com.davoa.musiccollision.ui.components.VinylRecord
-import com.davoa.musiccollision.ui.components.VuMeter
-import com.davoa.musiccollision.ui.components.brassFrame
 import com.davoa.musiccollision.ui.components.pressable
 import com.davoa.musiccollision.ui.components.rememberCover
-import com.davoa.musiccollision.ui.theme.Saloon
-import com.davoa.musiccollision.ui.theme.TypewriterFont
+import com.davoa.musiccollision.ui.theme.Juke
+import com.davoa.musiccollision.ui.theme.BadgeFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,13 +130,14 @@ fun NowPlayingScreen(
     // Background glow takes the main colour of the cover
     val cover = rememberCover(coverPath)
     val accent = rememberCoverAccent(cover)
-    val glow by animateColorAsState(accent ?: Saloon.Whiskey, tween(900), label = "glow")
+    val neon by rememberNeonColor()
+    val glowColor by animateColorAsState(accent ?: Juke.NeonPink, tween(900), label = "glow")
 
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(
                 Brush.radialGradient(
-                    listOf(glow.copy(alpha = 0.45f), glow.copy(alpha = 0.12f), Color.Transparent),
+                    listOf(glowColor.copy(alpha = 0.4f), glowColor.copy(alpha = 0.1f), Color.Transparent),
                     center = Offset(size.width / 2, size.height * 0.32f),
                     radius = size.width * 0.95f,
                 ),
@@ -162,34 +167,39 @@ fun NowPlayingScreen(
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIcon(onClose) { Text("⌄", style = MaterialTheme.typography.headlineSmall, color = Saloon.ParchmentDark) }
+                RoundIcon(onClose) { Text("⌄", style = MaterialTheme.typography.headlineSmall, color = Juke.Mist) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("СЕЙЧАС ИГРАЕТ", style = MaterialTheme.typography.titleLarge, color = Saloon.Brass)
+                    Text(
+                        "Сейчас играет",
+                        style = MaterialTheme.typography.headlineSmall.copy(shadow = glow(Juke.NeonAmber, 18f)),
+                        color = Juke.NeonAmber,
+                    )
                     AnimatedContent(
-                        targetState = if (playback.isBuffering) "ставим иглу…" else rpmLabel(speed),
+                        targetState = if (playback.isBuffering) "опускаем иглу…" else rpmLabel(speed),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "sub",
                     ) {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = Saloon.ParchmentDark)
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = Juke.Mist)
                     }
                 }
-                RoundIcon({ sheet = Sheet.QUEUE }) { PlayerIconView(PlayerIcon.QUEUE, Saloon.ParchmentDark, 22.dp) }
+                RoundIcon({ sheet = Sheet.QUEUE }) { PlayerIconView(PlayerIcon.QUEUE, Juke.Mist, 22.dp) }
             }
 
             Spacer(Modifier.height(6.dp))
-            Turntable(
+            JukeboxDeck(
                 playing = playback.isPlaying,
-                progress = progress,
                 buffering = playback.isBuffering,
+                progress = progress,
                 coverPath = coverPath,
                 onTogglePlay = onToggle,
                 onNext = onNext,
                 onPrevious = onPrevious,
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
             Text(
-                "нажми на проигрыватель — пауза · смахни — следующий",
+                "нажми на окно — пауза · смахни — другая пластинка",
                 style = MaterialTheme.typography.labelSmall,
-                color = Saloon.InkSoft,
+                color = Juke.InkSoft,
                 modifier = Modifier.padding(top = 6.dp),
             )
             Spacer(Modifier.height(10.dp))
@@ -203,16 +213,16 @@ fun NowPlayingScreen(
                 contentKey = { it?.key },
                 label = "title",
             ) { track ->
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                TitleStrip(Modifier.fillMaxWidth()) {
                     Text(
-                        track?.title ?: "Выбери пластинку на полке",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Saloon.Cream,
+                        track?.title ?: "Выбери пластинку",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Juke.Ink,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
+                        modifier = Modifier.fillMaxWidth().basicMarquee(),
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         if (track != null) {
                             SourceEmblem(track.source, 16.dp)
                             Spacer(Modifier.width(6.dp))
@@ -220,7 +230,7 @@ fun NowPlayingScreen(
                         Text(
                             track?.performer?.ifBlank { null } ?: "Music Collision",
                             style = MaterialTheme.typography.titleMedium,
-                            color = Saloon.ParchmentDark,
+                            color = Juke.Cherry,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -237,19 +247,19 @@ fun NowPlayingScreen(
                     dragging = null
                 },
                 colors = SliderDefaults.colors(
-                    thumbColor = Saloon.Brass,
-                    activeTrackColor = glow,
-                    inactiveTrackColor = Saloon.WoodDarkest,
+                    thumbColor = Juke.NeonAmber,
+                    activeTrackColor = neon,
+                    inactiveTrackColor = Juke.Night,
                 ),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 val shown = dragging?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
-                val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = TypewriterFont)
-                Text(formatMs(shown), style = timeStyle, color = Saloon.ParchmentDark)
+                val timeStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = BadgeFont)
+                Text(formatMs(shown), style = timeStyle, color = Juke.Mist)
                 Text(
                     if (showRemaining) "-" + formatMs(playback.durationMs - shown) else formatMs(playback.durationMs),
                     style = timeStyle,
-                    color = Saloon.ParchmentDark,
+                    color = Juke.Mist,
                     modifier = Modifier.pointerInput(Unit) { detectTapGestures { showRemaining = !showRemaining } },
                 )
             }
@@ -277,8 +287,8 @@ fun NowPlayingScreen(
                 Modifier
                     .fillMaxWidth()
                     .shadow(6.dp, RoundedCornerShape(16.dp))
-                    .background(Saloon.WoodDarkest.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
-                    .brassFrame(corner = 40f, rivets = false)
+                    .background(Brush.verticalGradient(listOf(Juke.NightRaised, Juke.Night)), RoundedCornerShape(16.dp))
+                    .chromeFrame(16.dp)
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -292,11 +302,8 @@ fun NowPlayingScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            // Pair of analog VU meters
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                VuMeter(playback.isPlaying, seed = 1, label = "LEFT", modifier = Modifier.weight(1f).height(74.dp))
-                VuMeter(playback.isPlaying, seed = 7, label = "RIGHT", modifier = Modifier.weight(1f).height(74.dp))
-            }
+            // Speaker grille glowing with the music
+            SpeakerGrille(playback.isPlaying, Modifier.fillMaxWidth().height(86.dp))
             Spacer(Modifier.height(18.dp))
         }
     }
@@ -305,8 +312,8 @@ fun NowPlayingScreen(
         ModalBottomSheet(
             onDismissRequest = { sheet = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = current != Sheet.QUEUE),
-            containerColor = Saloon.WoodDark,
-            contentColor = Saloon.Cream,
+            containerColor = Juke.NightPanel,
+            contentColor = Juke.Cream,
         ) {
             when (current) {
                 Sheet.QUEUE -> QueueSheet(playback.upNext, covers, onQueueItem, onQueueRemove)
@@ -373,8 +380,8 @@ private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .size(42.dp)
-            .background(Saloon.WoodDarkest.copy(alpha = 0.5f), CircleShape)
-            .border(1.dp, Saloon.BrassDim.copy(alpha = 0.5f), CircleShape)
+            .background(Juke.Night.copy(alpha = 0.5f), CircleShape)
+            .border(1.dp, Juke.ChromeDark.copy(alpha = 0.5f), CircleShape)
             .pressable(onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -382,7 +389,7 @@ private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
 
 @Composable
 private fun Tool(symbol: String, label: String, active: Boolean = false, onClick: () -> Unit) {
-    val color by animateColorAsState(if (active) Saloon.Brass else Saloon.ParchmentDark, label = "tool")
+    val color by animateColorAsState(if (active) Juke.NeonAmber else Juke.Mist, label = "tool")
     Column(
         Modifier.width(54.dp).pressable(onClick).padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -404,13 +411,13 @@ fun BigPlayButton(playing: Boolean, onClick: () -> Unit, size: Int = 76) {
         Modifier
             .size(size.dp)
             .shadow(14.dp, CircleShape)
-            .background(Brush.radialGradient(listOf(Saloon.Burgundy, Color(0xFF4A1414))), CircleShape)
-            .brassFrame(corner = size * 3f, rivets = false)
+            .background(Brush.radialGradient(listOf(Juke.NeonRed, Juke.Cherry, Juke.CherryDark)), CircleShape)
+            .border(3.dp, Juke.chrome(), CircleShape)
             .pressable(onClick),
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(playing, label = "playPause") { isPlaying ->
-            PlayerIconView(if (isPlaying) PlayerIcon.PAUSE else PlayerIcon.PLAY, Saloon.Cream, (size * 0.38f).dp)
+            PlayerIconView(if (isPlaying) PlayerIcon.PAUSE else PlayerIcon.PLAY, Juke.Cream, (size * 0.38f).dp)
         }
     }
 }
@@ -418,13 +425,13 @@ fun BigPlayButton(playing: Boolean, onClick: () -> Unit, size: Int = 76) {
 @Composable
 private fun SmallControl(icon: PlayerIcon, onClick: () -> Unit) {
     Box(Modifier.size(52.dp).pressable(onClick), contentAlignment = Alignment.Center) {
-        PlayerIconView(icon, Saloon.Cream, 28.dp)
+        PlayerIconView(icon, Juke.Cream, 28.dp)
     }
 }
 
 @Composable
 private fun ToggleIcon(icon: PlayerIcon, active: Boolean, onClick: () -> Unit) {
-    val color by animateColorAsState(if (active) Saloon.Brass else Saloon.InkSoft, label = "toggle")
+    val color by animateColorAsState(if (active) Juke.NeonAmber else Juke.InkSoft, label = "toggle")
     Column(
         Modifier.size(48.dp).pressable(onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -432,14 +439,14 @@ private fun ToggleIcon(icon: PlayerIcon, active: Boolean, onClick: () -> Unit) {
     ) {
         PlayerIconView(icon, color, 24.dp)
         AnimatedVisibility(active) {
-            Box(Modifier.padding(top = 4.dp).size(4.dp).background(Saloon.Brass, CircleShape))
+            Box(Modifier.padding(top = 4.dp).size(4.dp).background(Juke.NeonAmber, CircleShape))
         }
     }
 }
 
 @Composable
 private fun SheetTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, color = Saloon.Brass, modifier = Modifier.padding(bottom = 10.dp))
+    Text(text, style = MaterialTheme.typography.titleLarge, color = Juke.NeonAmber, modifier = Modifier.padding(bottom = 10.dp))
 }
 
 @Composable
@@ -450,9 +457,9 @@ private fun QueueSheet(
     onRemove: (QueueEntry) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        SheetTitle("ДАЛЕЕ В ОЧЕРЕДИ · ${upNext.size}")
+        SheetTitle("Далее в очереди · ${upNext.size}")
         if (upNext.isEmpty()) {
-            Text("Очередь пуста", color = Saloon.ParchmentDark, modifier = Modifier.padding(vertical = 24.dp))
+            Text("Очередь пуста", color = Juke.Mist, modifier = Modifier.padding(vertical = 24.dp))
         }
         LazyColumn(
             contentPadding = PaddingValues(bottom = 24.dp),
@@ -463,8 +470,8 @@ private fun QueueSheet(
                     Modifier
                         .animateItem()
                         .fillMaxWidth()
-                        .background(Saloon.WoodDarkest.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                        .border(1.dp, Saloon.BrassDim.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .background(Juke.Night.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Juke.ChromeDark.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                         .pressable({ onPlay(entry) })
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +481,7 @@ private fun QueueSheet(
                     Column(Modifier.weight(1f)) {
                         Text(
                             entry.track.title,
-                            color = Saloon.Cream,
+                            color = Juke.Cream,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall,
@@ -484,7 +491,7 @@ private fun QueueSheet(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 entry.track.performer.ifBlank { "—" },
-                                color = Saloon.ParchmentDark,
+                                color = Juke.Mist,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,
@@ -492,7 +499,7 @@ private fun QueueSheet(
                         }
                     }
                     Box(Modifier.size(36.dp).pressable({ onRemove(entry) }), contentAlignment = Alignment.Center) {
-                        PlayerIconView(PlayerIcon.CLOSE, Saloon.InkSoft, 16.dp)
+                        PlayerIconView(PlayerIcon.CLOSE, Juke.InkSoft, 16.dp)
                     }
                 }
             }
@@ -506,19 +513,19 @@ private fun SleepSheet(current: SleepTimerUi, onPick: (Int?) -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SheetTitle("ТАЙМЕР СНА")
-        Text("Музыка плавно затихнет и встанет на паузу", style = MaterialTheme.typography.bodySmall, color = Saloon.ParchmentDark)
+        SheetTitle("Таймер сна")
+        Text("Музыка плавно затихнет и встанет на паузу", style = MaterialTheme.typography.bodySmall, color = Juke.Mist)
         listOf(15, 30, 45, 60, 90).chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { m ->
-                    BrassButton("$m мин", { onPick(m) }, Modifier.weight(1f), container = Saloon.WoodLight)
+                    JukeButton("$m мин", { onPick(m) }, Modifier.weight(1f), style = ButtonStyle.CHROME)
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        BrassButton("До конца трека", { onPick(0) })
+        JukeButton("До конца трека", { onPick(0) })
         AnimatedVisibility(current.active, enter = slideInVertically() + fadeIn(), exit = slideOutVertically() + fadeOut()) {
-            BrassButton("Выключить таймер", { onPick(null) }, container = Saloon.WoodLight)
+            JukeButton("Выключить таймер", { onPick(null) }, style = ButtonStyle.CHROME)
         }
     }
 }
@@ -531,9 +538,9 @@ private fun InfoSheet(track: Track?, durationMs: Long) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SheetTitle("О ТРЕКЕ")
+        SheetTitle("О треке")
         if (track == null) {
-            Text("Ничего не играет", color = Saloon.ParchmentDark)
+            Text("Ничего не играет", color = Juke.Mist)
             return@Column
         }
         InfoLine("Название", track.title)
@@ -543,7 +550,7 @@ private fun InfoSheet(track: Track?, durationMs: Long) {
         if (track.sizeBytes > 0) InfoLine("Размер", "%.1f МБ".format(track.sizeBytes / 1_048_576.0))
         InfoLine("На телефоне", if (track.localPath != null) "сохранён" else "нет, играет из сети")
         Spacer(Modifier.height(6.dp))
-        BrassButton("Поделиться", {
+        JukeButton("Поделиться", {
             val base = listOf(track.performer, track.title).filter { it.isNotBlank() }.joinToString(" — ")
             val text = if (track.source == TrackSource.YANDEX) "$base\nhttps://music.yandex.ru/track/${track.remoteId}" else base
             context.startActivity(
@@ -554,10 +561,10 @@ private fun InfoSheet(track: Track?, durationMs: Long) {
             )
         })
         if (track.source == TrackSource.YANDEX) {
-            BrassButton(
+            JukeButton(
                 "Открыть в Яндекс Музыке",
                 { uri.openUri("https://music.yandex.ru/track/${track.remoteId}") },
-                container = Saloon.WoodLight,
+                style = ButtonStyle.CHROME,
             )
         }
     }
@@ -566,8 +573,8 @@ private fun InfoSheet(track: Track?, durationMs: Long) {
 @Composable
 private fun InfoLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Saloon.ParchmentDark, modifier = Modifier.width(120.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = Saloon.Cream)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Juke.Mist, modifier = Modifier.width(120.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = Juke.Cream)
     }
 }
 

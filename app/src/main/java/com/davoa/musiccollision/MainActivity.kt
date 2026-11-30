@@ -25,9 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.davoa.musiccollision.ui.components.woodPlanks
-import com.davoa.musiccollision.ui.components.LampGlow
-import com.davoa.musiccollision.ui.components.DustMotes
+import com.davoa.musiccollision.ui.components.BubbleTubes
+import com.davoa.musiccollision.ui.components.jukeBackground
 import com.davoa.musiccollision.ui.screens.CodeScreen
 import com.davoa.musiccollision.ui.screens.KeysScreen
 import com.davoa.musiccollision.ui.screens.MainScaffold
@@ -39,8 +38,8 @@ import com.davoa.musiccollision.ui.screens.LoadingScreen
 import com.davoa.musiccollision.ui.screens.MessageScreen
 import com.davoa.musiccollision.ui.screens.PasswordScreen
 import com.davoa.musiccollision.ui.screens.PhoneScreen
-import com.davoa.musiccollision.ui.theme.Saloon
-import com.davoa.musiccollision.ui.theme.SaloonTheme
+import com.davoa.musiccollision.ui.theme.Juke
+import com.davoa.musiccollision.ui.theme.JukeTheme
 import kotlinx.coroutines.delay
 import org.drinkless.tdlib.TdApi
 
@@ -58,11 +57,10 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            SaloonTheme {
+            JukeTheme {
                 Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().woodPlanks()) {
-                        LampGlow()
-                        DustMotes()
+                    Box(Modifier.fillMaxSize().jukeBackground()) {
+                        BubbleTubes()
                     }
                     Box(Modifier.fillMaxSize().systemBarsPadding()) {
                         AppRoot(vm)
@@ -204,9 +202,9 @@ private fun ErrorBanner(vm: MainViewModel) {
     }
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
         Snackbar(
-            containerColor = Saloon.Burgundy,
-            contentColor = Saloon.Cream,
-            action = { TextButton(onClick = vm::clearError) { Text("OK", color = Saloon.Brass) } },
+            containerColor = Juke.NightRaised,
+            contentColor = Juke.Cream,
+            action = { TextButton(onClick = vm::clearError) { Text("OK", color = Juke.NeonCyan) } },
         ) {
             Text(message)
         }

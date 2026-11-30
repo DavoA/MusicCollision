@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalFoundationApi::class)
 
 package com.davoa.musiccollision.ui.screens
 
@@ -11,10 +11,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,11 +35,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -54,19 +58,19 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,17 +79,24 @@ import com.davoa.musiccollision.PlaybackUi
 import com.davoa.musiccollision.SourceFilter
 import com.davoa.musiccollision.data.Track
 import com.davoa.musiccollision.data.TrackSource
-import com.davoa.musiccollision.ui.components.BrassButton
 import com.davoa.musiccollision.ui.components.EqualizerBars
-import com.davoa.musiccollision.ui.components.SaloonField
-import com.davoa.musiccollision.ui.components.SaloonHeader
+import com.davoa.musiccollision.ui.components.JukeButton
+import com.davoa.musiccollision.ui.components.JukeField
+import com.davoa.musiccollision.ui.components.NeonHeading
+import com.davoa.musiccollision.ui.components.NeonSign
+import com.davoa.musiccollision.ui.components.SelectorBadge
 import com.davoa.musiccollision.ui.components.SourceEmblem
 import com.davoa.musiccollision.ui.components.VinylRecord
-import com.davoa.musiccollision.ui.components.brassFrame
+import com.davoa.musiccollision.ui.components.chromeFrame
+import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.components.neonOutline
 import com.davoa.musiccollision.ui.components.pressable
 import com.davoa.musiccollision.ui.components.rememberCover
-import com.davoa.musiccollision.ui.theme.Saloon
-import com.davoa.musiccollision.ui.theme.TypewriterFont
+import com.davoa.musiccollision.ui.components.rememberNeonColor
+import com.davoa.musiccollision.ui.components.selectorCode
+import com.davoa.musiccollision.ui.theme.Juke
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun ShelfScreen(
@@ -108,94 +119,73 @@ fun ShelfScreen(
     onAddToQueue: (Track) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    // The header shrinks and the search hides as you scroll down
-    val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 40 } }
-    val headerScale by animateFloatAsState(if (collapsed) 0.82f else 1f, spring(stiffness = Spring.StiffnessLow), label = "hdr")
+    val gridState = rememberLazyGridState()
+    val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
+    val signScale by animateFloatAsState(if (scrolled) 0.75f else 1f, spring(stiffness = Spring.StiffnessLow), label = "sign")
 
-    Column(Modifier.fillMaxSize()) {
-        SaloonHeader(
+    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+        NeonSign(
             Modifier
-                .padding(top = 12.dp, bottom = 6.dp)
-                .graphicsLayer { scaleX = headerScale; scaleY = headerScale },
+                .padding(top = 10.dp, bottom = 4.dp)
+                .graphicsLayer { scaleX = signScale; scaleY = signScale },
+            subtitle = if (scrolled) null else "★ JUKEBOX · EST. 2026 ★",
         )
 
-        AnimatedVisibility(
-            visible = totalCount > 0 && (!collapsed || query.isNotBlank()),
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            SaloonField(
-                value = query,
-                onValueChange = onQueryChange,
-                label = "Найти пластинку",
-                leading = "⌕",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        if (totalCount > 0) {
-            val filters = SourceFilter.entries.filter { hasYandex || (it != SourceFilter.YANDEX && it != SourceFilter.TELEGRAM) }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filters) { f ->
-                    FilterChipSaloon(
-                        text = when (f) {
-                            SourceFilter.ALL -> "Все · $totalCount"
-                            SourceFilter.FAVORITES -> "★ Избранное · ${favorites.size}"
-                            SourceFilter.TELEGRAM -> "Telegram"
-                            SourceFilter.YANDEX -> "Яндекс"
-                        },
-                        selected = f == sourceFilter,
-                        onClick = { onSourceFilter(f) },
-                        emblem = when (f) {
-                            SourceFilter.TELEGRAM -> TrackSource.TELEGRAM
-                            SourceFilter.YANDEX -> TrackSource.YANDEX
-                            else -> null
-                        },
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(loading) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                color = Saloon.Brass,
-                trackColor = Saloon.WoodDarkest,
-            )
-        }
-
         when {
-            totalCount == 0 && loading -> EmptyShelf("Перебираем пластинки…", spinning = true)
-            totalCount == 0 && !hasBot && !hasYandex -> EmptyShelf(
-                "Полка пуста. Укажи бота с музыкой или войди в Яндекс в настройках.",
+            totalCount == 0 && loading -> EmptyState("Заряжаем автомат пластинками…", spinning = true)
+            totalCount == 0 && !hasBot && !hasYandex -> EmptyState(
+                "Автомат пуст. Укажи бота с музыкой или войди в Яндекс в настройках.",
                 action = "Открыть настройки",
                 onAction = onOpenSettings,
             )
-            totalCount == 0 -> EmptyShelf("Пока нет музыки")
-            tracks.isEmpty() -> EmptyShelf(
-                if (sourceFilter == SourceFilter.FAVORITES) "Отметь треки звёздочкой — они появятся здесь" else "Ничего не нашлось",
-            )
-            else -> LazyColumn(
-                Modifier.weight(1f),
-                state = listState,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+            totalCount == 0 -> EmptyState("Пока нет музыки")
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                state = gridState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val current = playback.track
-                if (current != null && query.isBlank()) {
-                    item(key = "hero") {
-                        NowSpinningHero(current, covers[current.key], playback.isPlaying, onOpenPlayer, Modifier.animateItem())
+                if (query.isBlank() && tracks.isNotEmpty()) {
+                    item(key = "carousel", span = { GridItemSpan(maxLineSpan) }) {
+                        CoverCarousel(tracks.take(40), covers, playback, onPlay, onOpenPlayer)
+                    }
+                }
+                item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        JukeField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            label = "Найти пластинку",
+                            leading = "⌕",
+                        )
+                        FilterRow(sourceFilter, onSourceFilter, hasYandex, totalCount, favorites.size)
+                        AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Juke.NeonCyan,
+                                trackColor = Juke.NightRaised,
+                            )
+                        }
+                    }
+                }
+                if (tracks.isEmpty()) {
+                    item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            if (sourceFilter == SourceFilter.FAVORITES) "Отметь пластинки звёздочкой — они появятся здесь" else "Ничего не нашлось",
+                            color = Juke.Mist,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        )
                     }
                 }
                 itemsIndexed(tracks, key = { _, t -> t.key }) { index, track ->
                     val isCurrent = playback.track?.key == track.key
-                    SleeveRow(
+                    SelectionStrip(
                         track = track,
+                        code = selectorCode(index),
                         index = index,
-                        coverPath = covers[track.key],
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && playback.isPlaying,
                         isBuffering = isCurrent && playback.isBuffering,
@@ -213,88 +203,185 @@ fun ShelfScreen(
 }
 
 @Composable
-private fun EmptyShelf(text: String, spinning: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
+private fun EmptyState(text: String, spinning: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
     Column(
-        Modifier.fillMaxWidth().padding(32.dp),
+        Modifier.fillMaxWidth().padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Spacer(Modifier.height(24.dp))
-        VinylRecord(size = 150.dp, spinning = spinning)
-        Text(text, style = MaterialTheme.typography.titleMedium, color = Saloon.ParchmentDark, textAlign = TextAlign.Center)
-        if (action != null) BrassButton(action, onAction)
+        Spacer(Modifier.height(20.dp))
+        VinylRecord(size = 160.dp, spinning = spinning)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = Juke.Mist, textAlign = TextAlign.Center)
+        if (action != null) JukeButton(action, onAction)
     }
 }
 
-/** Big "now spinning" card at the top of the shelf — tap to open the player. */
+// ---------------------------------------------------------------------------
+// Cover-flow carousel at the top
+// ---------------------------------------------------------------------------
+
 @Composable
-private fun NowSpinningHero(track: Track, coverPath: String?, playing: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val cover = rememberCover(coverPath)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(124.dp)
-            .shadow(14.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(Saloon.WoodDarkest)
-            .pressable(onOpen),
-    ) {
-        if (cover != null) {
-            Image(
-                cover, null,
-                Modifier.fillMaxSize().graphicsLayer { alpha = 0.35f; scaleX = 1.4f; scaleY = 1.4f },
-                contentScale = ContentScale.Crop,
+private fun CoverCarousel(
+    tracks: List<Track>,
+    covers: Map<String, String>,
+    playback: PlaybackUi,
+    onPlay: (Track) -> Unit,
+    onOpenPlayer: () -> Unit,
+) {
+    val pager = rememberPagerState { tracks.size }
+    val scope = rememberCoroutineScope()
+    // Follow the playing record
+    LaunchedEffect(playback.track?.key) {
+        val i = tracks.indexOfFirst { it.key == playback.track?.key }
+        if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val page = 168.dp
+            HorizontalPager(
+                state = pager,
+                pageSize = PageSize.Fixed(page),
+                contentPadding = PaddingValues(horizontal = (maxWidth - page) / 2),
+                pageSpacing = 4.dp,
+                modifier = Modifier.fillMaxWidth().height(200.dp),
+            ) { i ->
+                val offset = (pager.currentPage - i) + pager.currentPageOffsetFraction
+                val dist = abs(offset).coerceAtMost(1.5f)
+                val track = tracks[i]
+                val isCurrent = playback.track?.key == track.key
+                CoverCard(
+                    track = track,
+                    coverPath = covers[track.key],
+                    spinning = isCurrent && playback.isPlaying,
+                    recordOut = (1f - dist.coerceAtMost(1f)),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            rotationY = offset * 38f
+                            scaleX = 1f - 0.22f * dist
+                            scaleY = 1f - 0.22f * dist
+                            alpha = 1f - 0.45f * dist
+                            cameraDistance = 14f * density
+                        }
+                        .pressable({
+                            if (i == pager.currentPage) {
+                                if (isCurrent) onOpenPlayer() else onPlay(track)
+                            } else {
+                                scope.launch { pager.animateScrollToPage(i) }
+                            }
+                        }),
+                )
+            }
+        }
+        val shown = tracks.getOrNull(pager.currentPage)
+        if (shown != null) {
+            NeonHeading(
+                shown.title,
+                color = Juke.NeonAmber,
+                size = 22.sp,
+                modifier = Modifier.padding(top = 2.dp).basicMarquee(),
+            )
+            Text(
+                shown.performer.ifBlank { "Неизвестный исполнитель" },
+                style = MaterialTheme.typography.labelMedium,
+                color = Juke.Mist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    listOf(Saloon.WoodDarkest.copy(alpha = 0.95f), Saloon.Burgundy.copy(alpha = 0.55f), Saloon.WoodDarkest.copy(alpha = 0.7f)),
-                ),
-            ),
-        )
-        Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            VinylRecord(size = 96.dp, spinning = playing, coverPath = coverPath)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    EqualizerBars(playing, height = 12.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (playing) "СЕЙЧАС КРУТИТСЯ" else "НА ПАУЗЕ", style = MaterialTheme.typography.labelSmall, color = Saloon.Brass)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Saloon.Cream,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SourceEmblem(track.source, 14.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        track.performer.ifBlank { "Неизвестный исполнитель" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Saloon.ParchmentDark,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Text("›", fontSize = 30.sp, color = Saloon.Brass)
-        }
-        Box(Modifier.fillMaxSize().brassFrame(corner = 40f, rivets = true))
+        Spacer(Modifier.height(6.dp))
     }
 }
 
-/** A record sleeve; the record slides out of it when it is the current track. Long press — menu. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SleeveRow(
+private fun CoverCard(track: Track, coverPath: String?, spinning: Boolean, recordOut: Float, modifier: Modifier = Modifier) {
+    val cover = rememberCover(coverPath)
+    Box(modifier.size(168.dp, 196.dp), contentAlignment = Alignment.TopCenter) {
+        // record sliding up out of the sleeve when centred
+        VinylRecord(
+            size = 140.dp,
+            spinning = spinning,
+            coverPath = coverPath,
+            modifier = Modifier.offset(y = (4 + 40 * (1f - recordOut)).dp),
+        )
+        Box(
+            Modifier
+                .padding(top = 52.dp)
+                .size(144.dp)
+                .shadow(16.dp, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(Brush.linearGradient(listOf(Juke.Cherry, Juke.CherryDark)))
+                .chromeFrame(8.dp, 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (cover != null) {
+                Image(cover, null, Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
+            } else {
+                Text("♪", fontSize = 56.sp, color = Juke.Cream.copy(alpha = 0.85f))
+            }
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Transparent))))
+            SourceEmblem(track.source, 24.dp, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Filters
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FilterRow(current: SourceFilter, onPick: (SourceFilter) -> Unit, hasYandex: Boolean, total: Int, favCount: Int) {
+    val filters = SourceFilter.entries.filter { hasYandex || (it != SourceFilter.YANDEX && it != SourceFilter.TELEGRAM) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        items(filters) { f ->
+            NeonChip(
+                text = when (f) {
+                    SourceFilter.ALL -> "Все · $total"
+                    SourceFilter.FAVORITES -> "★ Избранное · $favCount"
+                    SourceFilter.TELEGRAM -> "Telegram"
+                    SourceFilter.YANDEX -> "Яндекс"
+                },
+                selected = f == current,
+                onClick = { onPick(f) },
+                emblem = when (f) {
+                    SourceFilter.TELEGRAM -> TrackSource.TELEGRAM
+                    SourceFilter.YANDEX -> TrackSource.YANDEX
+                    else -> null
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NeonChip(text: String, selected: Boolean, onClick: () -> Unit, emblem: TrackSource?) {
+    val color by animateColorAsState(if (selected) Juke.NeonPink else Juke.ChromeDark, label = "chip")
+    val textColor by animateColorAsState(if (selected) Juke.Cream else Juke.Mist, label = "chipText")
+    Row(
+        Modifier
+            .background(Juke.Night.copy(alpha = 0.7f), RoundedCornerShape(50))
+            .then(if (selected) Modifier.neonOutline(color, 50.dp, 0.9f) else Modifier.border(1.dp, color, RoundedCornerShape(50)))
+            .pressable(onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (emblem != null) {
+            SourceEmblem(emblem, 16.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium.copy(shadow = if (selected) glow(Juke.NeonPink, 12f) else null), color = textColor)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Jukebox title strip (one selection)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SelectionStrip(
     track: Track,
+    code: String,
     index: Int,
-    coverPath: String?,
     isCurrent: Boolean,
     isPlaying: Boolean,
     isBuffering: Boolean,
@@ -307,56 +394,34 @@ private fun SleeveRow(
 ) {
     val haptics = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
+    val neon by rememberNeonColor()
 
-    // Staggered slide-in when the shelf fills up
+    // Cards flip in one after another
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(durationMillis = 420, delayMillis = index.coerceAtMost(10) * 45, easing = FastOutSlowInEasing))
+        appear.animateTo(1f, tween(450, delayMillis = (index % 12) * 50, easing = FastOutSlowInEasing))
     }
-    // Press: the sleeve tilts like a record pulled from a crate
+    // Pressing pushes the strip into the cabinet
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val tilt by animateFloatAsState(if (pressed) -8f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "tilt")
-    val press by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "press")
-
-    val recordOut by animateDpAsState(
-        if (isCurrent) 28.dp else 10.dp,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "recordOut",
-    )
-    val glow by animateFloatAsState(if (isCurrent) 1f else 0f, tween(500), label = "glow")
-    val cover = rememberCover(coverPath)
-    val shape = RoundedCornerShape(14.dp)
+    val push by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "push")
+    val lift by animateDpAsState(if (isCurrent) (-3).dp else 0.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "lift")
+    val shape = RoundedCornerShape(10.dp)
 
     Box(modifier) {
-        Row(
+        Column(
             Modifier
                 .graphicsLayer {
                     alpha = appear.value
-                    translationX = (1f - appear.value) * 120f
-                    rotationX = tilt
-                    scaleX = press
-                    scaleY = press
-                    cameraDistance = 12f * density
+                    rotationX = (1f - appear.value) * -70f
+                    translationY = lift.toPx() + push * 4f
+                    scaleX = 1f - push * 0.04f
+                    scaleY = 1f - push * 0.04f
+                    cameraDistance = 16f * density
                 }
-                .fillMaxWidth()
-                .shadow(if (isCurrent) 12.dp else 5.dp, shape)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            mix(Saloon.WoodDarkest.copy(alpha = 0.78f), Saloon.Burgundy.copy(alpha = 0.6f), glow),
-                            Saloon.WoodDarkest.copy(alpha = 0.6f),
-                        ),
-                    ),
-                    shape,
-                )
-                .drawBehind {
-                    for (i in 1..3) {
-                        val y = size.height * i / 4f
-                        drawLine(Saloon.Wood.copy(alpha = 0.25f), Offset(0f, y), Offset(size.width, y + 4f), 1f)
-                    }
-                }
-                .border(if (isCurrent) 1.5.dp else 1.dp, if (isCurrent) Saloon.Brass else Saloon.BrassDim.copy(alpha = 0.3f), shape)
+                .shadow(if (isCurrent) 14.dp else 6.dp, shape)
+                .background(Brush.verticalGradient(listOf(Juke.Cream, Juke.CreamDark)), shape)
+                .then(if (isCurrent) Modifier.neonOutline(neon, 10.dp, 1f) else Modifier.border(2.dp, Juke.chrome(), shape))
                 .combinedClickable(
                     interactionSource = source,
                     indication = null,
@@ -367,75 +432,52 @@ private fun SleeveRow(
                     },
                 )
                 .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(58.dp + 32.dp).height(58.dp)) {
-                VinylRecord(
-                    size = 54.dp,
-                    spinning = isPlaying,
-                    coverPath = coverPath,
-                    modifier = Modifier.align(Alignment.CenterStart).offset(x = recordOut + 2.dp),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SelectorBadge(code, lit = isCurrent)
+                Spacer(Modifier.weight(1f))
+                SourceEmblem(track.source, 18.dp)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (isFavorite) "★" else "☆",
+                    fontSize = 20.sp,
+                    color = if (isFavorite) Juke.Cherry else Juke.InkSoft,
+                    modifier = Modifier.pressable(onToggleFavorite),
                 )
-                Box(
-                    Modifier
-                        .size(58.dp)
-                        .shadow(7.dp, RoundedCornerShape(3.dp))
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Brush.linearGradient(listOf(Saloon.Burgundy, Color(0xFF4E1818))))
-                        .border(1.dp, Saloon.Brass.copy(alpha = 0.6f), RoundedCornerShape(3.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (cover != null) {
-                        Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else {
-                        Text("★", color = Saloon.Brass, style = MaterialTheme.typography.headlineSmall)
-                    }
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent, Color.Black.copy(alpha = 0.25f))),
-                        ),
-                    )
-                    SourceEmblem(track.source, 18.dp, Modifier.align(Alignment.BottomEnd).padding(3.dp))
-                }
             }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isCurrent) {
-                        EqualizerBars(isPlaying, height = 12.dp)
-                        Spacer(Modifier.width(6.dp))
+            // red rule
+            Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(Juke.Cherry))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) {
+                    if (isBuffering) {
+                        CircularProgressIndicator(Modifier.size(12.dp), color = Juke.Cherry, strokeWidth = 2.dp)
+                    } else {
+                        EqualizerBars(isPlaying, color = Juke.Cherry, height = 12.dp)
                     }
-                    Text(
-                        track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isCurrent) Saloon.Brass else Saloon.Cream,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = if (isCurrent) Modifier.basicMarquee() else Modifier,
-                    )
+                    Spacer(Modifier.width(6.dp))
                 }
                 Text(
-                    track.performer.ifBlank { "Неизвестный исполнитель" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Saloon.ParchmentDark,
-                    maxLines = 1,
+                    track.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Juke.Ink,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (isCurrent) Modifier.basicMarquee() else Modifier,
                 )
-                if (track.localPath != null) {
-                    Text("● сохранено на телефоне", style = MaterialTheme.typography.labelSmall, color = Saloon.Whiskey)
-                }
             }
-            Spacer(Modifier.width(6.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                FavoriteStar(isFavorite, onToggleFavorite)
-                if (isBuffering) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = Saloon.Brass, strokeWidth = 2.dp)
-                } else {
-                    Text(
-                        track.durationText,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = TypewriterFont),
-                        color = Saloon.ParchmentDark,
-                    )
+            Text(
+                track.performer.ifBlank { "Неизвестный исполнитель" },
+                style = MaterialTheme.typography.labelMedium,
+                color = Juke.Cherry,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(Juke.Cherry))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(track.durationText, style = MaterialTheme.typography.labelSmall, color = Juke.InkSoft)
+                Spacer(Modifier.weight(1f))
+                if (track.localPath != null) {
+                    Text("● на телефоне", style = MaterialTheme.typography.labelSmall, color = Juke.InkSoft)
                 }
             }
         }
@@ -443,10 +485,10 @@ private fun SleeveRow(
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            containerColor = Saloon.WoodDark,
+            containerColor = Juke.NightRaised,
         ) {
             MenuItem("▶  Играть сейчас") { menuOpen = false; onClick() }
-            MenuItem("⤵  Играть следующим") { menuOpen = false; onPlayNext() }
+            MenuItem("⤵  Играть следующей") { menuOpen = false; onPlayNext() }
             MenuItem("＋  В конец очереди") { menuOpen = false; onAddToQueue() }
             MenuItem(if (isFavorite) "☆  Убрать из избранного" else "★  В избранное") { menuOpen = false; onToggleFavorite() }
         }
@@ -455,59 +497,5 @@ private fun SleeveRow(
 
 @Composable
 private fun MenuItem(text: String, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, color = Saloon.Cream, style = MaterialTheme.typography.titleSmall) }, onClick = onClick)
+    DropdownMenuItem(text = { Text(text, color = Juke.Cream, style = MaterialTheme.typography.titleSmall) }, onClick = onClick)
 }
-
-/** Star that pops when toggled. */
-@Composable
-fun FavoriteStar(active: Boolean, onToggle: () -> Unit, size: Int = 22) {
-    val scale = remember { Animatable(1f) }
-    var first by remember { mutableStateOf(true) }
-    LaunchedEffect(active) {
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
-        scale.snapTo(0.5f)
-        scale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
-    }
-    val color by animateColorAsState(if (active) Saloon.Brass else Saloon.InkSoft, label = "star")
-    Text(
-        if (active) "★" else "☆",
-        color = color,
-        fontSize = size.sp,
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .pressable(onToggle)
-            .padding(2.dp),
-    )
-}
-
-@Composable
-private fun FilterChipSaloon(text: String, selected: Boolean, onClick: () -> Unit, emblem: TrackSource? = null) {
-    val bg by animateColorAsState(if (selected) Saloon.Burgundy else Saloon.WoodDarkest.copy(alpha = 0.6f), label = "chipBg")
-    val fg by animateColorAsState(if (selected) Saloon.Cream else Saloon.ParchmentDark, label = "chipFg")
-    val border by animateColorAsState(if (selected) Saloon.Brass else Saloon.BrassDim.copy(alpha = 0.5f), label = "chipBorder")
-    Row(
-        Modifier
-            .shadow(if (selected) 6.dp else 0.dp, RoundedCornerShape(50))
-            .background(bg, RoundedCornerShape(50))
-            .border(1.dp, border, RoundedCornerShape(50))
-            .pressable(onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (emblem != null) {
-            SourceEmblem(emblem, 16.dp)
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
-    }
-}
-
-internal fun mix(a: Color, b: Color, t: Float) = Color(
-    red = a.red + (b.red - a.red) * t,
-    green = a.green + (b.green - a.green) * t,
-    blue = a.blue + (b.blue - a.blue) * t,
-    alpha = a.alpha + (b.alpha - a.alpha) * t,
-)

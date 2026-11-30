@@ -1,37 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vinyl record with a brass label and a sheriff star -->
+<!-- Jukebox arch with a neon outline and a record inside -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- chrome arch -->
+    <path android:fillColor="#FFAEB6C4"
+        android:pathData="M30,82 L30,50 A24,24 0 0,1 78,50 L78,82 Z" />
+    <!-- dark window -->
+    <path android:fillColor="#FF181030"
+        android:pathData="M34,80 L34,50 A20,20 0 0,1 74,50 L74,80 Z" />
+    <!-- neon tube -->
+    <path android:strokeColor="#FFFF3B5C" android:strokeWidth="2.5"
+        android:pathData="M34,80 L34,50 A20,20 0 0,1 74,50 L74,80" />
     <!-- record -->
-    <path
-        android:fillColor="#FF121010"
-        android:pathData="M54,22a32,32 0 1,0 0.01,0z" />
-    <!-- grooves -->
-    <path
-        android:strokeColor="#FF3A3434"
-        android:strokeWidth="0.8"
-        android:pathData="M54,27a27,27 0 1,0 0.01,0z" />
-    <path
-        android:strokeColor="#FF3A3434"
-        android:strokeWidth="0.8"
-        android:pathData="M54,31a23,23 0 1,0 0.01,0z" />
-    <path
-        android:strokeColor="#FF3A3434"
-        android:strokeWidth="0.8"
-        android:pathData="M54,35a19,19 0 1,0 0.01,0z" />
-    <!-- label -->
-    <path
-        android:fillColor="#FFD4A24C"
-        android:pathData="M54,42a12,12 0 1,0 0.01,0z" />
-    <!-- star -->
-    <path
-        android:fillColor="#FF8B2E2E"
-        android:pathData="M54,44.5 L56.3,50.8 L63,50.8 L57.6,54.8 L59.7,61.2 L54,57.3 L48.3,61.2 L50.4,54.8 L45,50.8 L51.7,50.8 Z" />
-    <!-- hole -->
-    <path
-        android:fillColor="#FF24160D"
-        android:pathData="M54,52.6a1.6,1.6 0 1,0 0.01,0z" />
+    <path android:fillColor="#FF111014"
+        android:pathData="M54,46a14,14 0 1,0 0.01,0z" />
+    <path android:strokeColor="#FF2A2830" android:strokeWidth="0.8"
+        android:pathData="M54,50a10,10 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFC8102E"
+        android:pathData="M54,55a5,5 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFFFF3D9"
+        android:pathData="M54,59.2a0.8,0.8 0 1,0 0.01,0z" />
+    <!-- base -->
+    <path android:fillColor="#FF2EF2E0"
+        android:pathData="M30,82 L78,82 L78,85 L30,85 Z" />
 </vector>

@@ -3,20 +3,22 @@ package com.davoa.musiccollision.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +28,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,16 +51,19 @@ import com.davoa.musiccollision.PlaybackUi
 import com.davoa.musiccollision.ui.components.PlayerIcon
 import com.davoa.musiccollision.ui.components.PlayerIconView
 import com.davoa.musiccollision.ui.components.VinylRecord
+import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.components.neonOutline
 import com.davoa.musiccollision.ui.components.pressable
-import com.davoa.musiccollision.ui.theme.Saloon
+import com.davoa.musiccollision.ui.components.rememberNeonColor
+import com.davoa.musiccollision.ui.theme.Juke
 
 enum class Tab(val title: String, val icon: PlayerIcon) {
-    SHELF("Полка", PlayerIcon.SHELF),
+    SHELF("Пластинки", PlayerIcon.SHELF),
     NOW("Играет", PlayerIcon.RECORD),
     SETTINGS("Настройки", PlayerIcon.SETTINGS),
 }
 
-/** Tabs + mini player + animated switching between screens. */
+/** Screens + mini player + chrome selector buttons at the bottom. */
 @Composable
 fun MainScaffold(
     tab: Tab,
@@ -73,17 +80,17 @@ fun MainScaffold(
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                if (targetState == Tab.NOW || initialState == Tab.NOW) {
-                    // Now Playing rises from the bottom like opening the turntable lid
-                    if (targetState == Tab.NOW) {
-                        (slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 2 } + fadeIn() + scaleIn(initialScale = 0.94f)) togetherWith fadeOut(tween(150))
-                    } else {
-                        fadeIn(tween(250)) togetherWith (slideOutVertically { it / 2 } + fadeOut())
+                when {
+                    targetState == Tab.NOW ->
+                        (slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + scaleIn(initialScale = 0.9f) + fadeIn()) togetherWith
+                            (scaleOut(targetScale = 0.92f) + fadeOut(tween(200)))
+                    initialState == Tab.NOW ->
+                        (scaleIn(initialScale = 0.92f) + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
+                    else -> {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        (slideInHorizontally { if (forward) it else -it } + fadeIn()) togetherWith
+                            (slideOutHorizontally { if (forward) -it / 2 else it / 2 } + fadeOut())
                     }
-                } else {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    (slideInHorizontally { if (forward) it / 3 else -it / 3 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { if (forward) -it / 3 else it / 3 } + fadeOut())
                 }
             },
             modifier = Modifier.weight(1f),
@@ -100,7 +107,7 @@ fun MainScaffold(
             MiniPlayer(playback, coverPath, onOpen = { onTab(Tab.NOW) }, onToggle = onToggle, onNext = onNext)
         }
 
-        BottomBar(tab, onTab)
+        SelectorBar(tab, onTab)
     }
 }
 
@@ -112,35 +119,28 @@ private fun MiniPlayer(
     onToggle: () -> Unit,
     onNext: () -> Unit,
 ) {
+    val neon by rememberNeonColor()
     val pullUp = remember { mutableFloatStateOf(0f) }
     val progress = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
 
-    Column(
+    Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .shadow(12.dp, RoundedCornerShape(14.dp))
-            .background(
-                Brush.horizontalGradient(listOf(Saloon.Burgundy, Saloon.WoodDarkest)),
-                RoundedCornerShape(14.dp),
-            )
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .shadow(14.dp, RoundedCornerShape(30.dp))
+            .background(Brush.horizontalGradient(listOf(Juke.NightRaised, Juke.Night)), RoundedCornerShape(30.dp))
+            .neonOutline(neon, 30.dp, 0.7f)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragEnd = { if (pullUp.floatValue < -60f) onOpen(); pullUp.floatValue = 0f },
+                    onDragEnd = {
+                        if (pullUp.floatValue < -60f) onOpen()
+                        pullUp.floatValue = 0f
+                    },
                     onDragCancel = { pullUp.floatValue = 0f },
                 ) { _, dy -> pullUp.floatValue += dy }
             }
             .pressable(onOpen),
     ) {
-        // progress line
-        Box(Modifier.fillMaxWidth().height(3.dp).background(Saloon.WoodDarkest)) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .background(Brush.horizontalGradient(listOf(Saloon.Whiskey, Saloon.Brass))),
-            )
-        }
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             VinylRecord(size = 46.dp, spinning = playback.isPlaying, coverPath = coverPath)
             Spacer(Modifier.width(12.dp))
@@ -148,51 +148,73 @@ private fun MiniPlayer(
                 Text(
                     playback.track?.title.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
-                    color = Saloon.Cream,
+                    color = Juke.Cream,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (playback.isBuffering) "ставим иглу…" else playback.track?.performer?.ifBlank { null } ?: "Music Collision",
+                    if (playback.isBuffering) "опускаем иглу…" else playback.track?.performer?.ifBlank { null } ?: "Music Collision",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Saloon.ParchmentDark,
+                    color = Juke.Mist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Juke.Night, RoundedCornerShape(2.dp))) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(neon, RoundedCornerShape(2.dp)),
+                    )
+                }
             }
-            BigPlayButton(playback.isPlaying, onToggle, size = 44)
+            Spacer(Modifier.width(8.dp))
+            BigPlayButton(playback.isPlaying, onToggle, size = 46)
             Box(Modifier.size(44.dp).pressable(onNext), contentAlignment = Alignment.Center) {
-                PlayerIconView(PlayerIcon.NEXT, Saloon.Cream, 22.dp)
+                PlayerIconView(PlayerIcon.NEXT, Juke.Chrome, 22.dp)
             }
         }
     }
 }
 
+/** Three round chrome push buttons; the active one is pressed in and lights up red. */
 @Composable
-private fun BottomBar(tab: Tab, onTab: (Tab) -> Unit) {
+private fun SelectorBar(tab: Tab, onTab: (Tab) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Saloon.WoodDarkest, Saloon.WoodDarkest.copy(alpha = 0.95f))))
-            .padding(top = 6.dp, bottom = 8.dp),
+            .background(Brush.verticalGradient(listOf(Juke.NightPanel, Juke.Night)))
+            .padding(top = 8.dp, bottom = 10.dp),
     ) {
         Tab.entries.forEach { t ->
             val selected = t == tab
-            val color by animateColorAsState(if (selected) Saloon.Brass else Saloon.InkSoft, label = "tabColor")
-            val underline by animateDpAsState(
-                if (selected) 28.dp else 0.dp,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                label = "underline",
-            )
+            val depth by animateDpAsState(if (selected) 3.dp else 0.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "depth")
+            val labelColor by animateColorAsState(if (selected) Juke.NeonRed else Juke.Mist, label = "tabLabel")
             Column(
-                Modifier.weight(1f).pressable({ onTab(t) }).padding(vertical = 4.dp),
+                Modifier.weight(1f).pressable({ onTab(t) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PlayerIconView(t.icon, color, 24.dp)
-                Spacer(Modifier.height(3.dp))
-                Text(t.title, style = MaterialTheme.typography.labelMedium, color = color)
-                Spacer(Modifier.height(3.dp))
-                Box(Modifier.width(underline).height(2.dp).background(Saloon.Brass, RoundedCornerShape(1.dp)))
+                Box(
+                    Modifier
+                        .offset(y = depth)
+                        .size(46.dp)
+                        .shadow(if (selected) 2.dp else 8.dp, CircleShape)
+                        .background(
+                            if (selected) Brush.radialGradient(listOf(Juke.NeonRed, Juke.Cherry, Juke.CherryDark)) else Juke.chrome(),
+                            CircleShape,
+                        )
+                        .border(2.dp, Juke.ChromeDark, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlayerIconView(t.icon, if (selected) Juke.Cream else Juke.Ink, 22.dp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t.title,
+                    style = MaterialTheme.typography.labelMedium.copy(shadow = if (selected) glow(Juke.NeonRed, 14f) else null),
+                    color = labelColor,
+                )
             }
         }
     }

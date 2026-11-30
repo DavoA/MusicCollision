@@ -16,10 +16,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.davoa.musiccollision.data.TrackSource
-import com.davoa.musiccollision.ui.theme.Saloon
+import com.davoa.musiccollision.ui.theme.Juke
 
 /**
- * Source emblem in the saloon style: an enamel medallion in a brass rim.
+ * Source emblem in the jukebox style: an enamel medallion in a chrome rim.
  * Telegram — a paper plane on blue enamel; Yandex Music — a music note on golden-yellow enamel.
  * (Original drawings in the app's style, not the official logos.)
  */
@@ -38,9 +38,9 @@ private fun DrawScope.medallion(light: Color, dark: Color, symbol: DrawScope.() 
     val c = center
     // drop shadow
     drawCircle(Color.Black.copy(alpha = 0.45f), r, c + Offset(r * 0.08f, r * 0.12f))
-    // brass rim
+    // chrome rim
     drawCircle(
-        Brush.linearGradient(listOf(Saloon.Cream, Saloon.Brass, Saloon.BrassDim, Saloon.Brass), start = Offset.Zero, end = Offset(size.width, size.height)),
+        Brush.linearGradient(listOf(Juke.Chrome, Juke.ChromeMid, Juke.ChromeDark, Juke.Chrome), start = Offset.Zero, end = Offset(size.width, size.height)),
         r, c,
     )
     // enamel

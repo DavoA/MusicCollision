@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="wood_dark">#FF24160D</color>
-    <color name="wood_darker">#FF1A0F08</color>
+    <color name="wood_dark">#FF0D0919</color>
+    <color name="wood_darker">#FF07050F</color>
     <color name="brass">#FFD4A24C</color>
     <color name="vinyl_black">#FF121010</color>
     <color name="burgundy">#FF8B2E2E</color>

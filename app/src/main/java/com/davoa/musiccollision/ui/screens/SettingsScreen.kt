@@ -22,19 +22,21 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import com.davoa.musiccollision.AccountUi
 import com.davoa.musiccollision.YandexUi
-import com.davoa.musiccollision.ui.theme.TypewriterFont
+import com.davoa.musiccollision.ui.theme.BadgeFont
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.davoa.musiccollision.BuildConfig
-import com.davoa.musiccollision.ui.components.BrassButton
-import com.davoa.musiccollision.ui.components.SaloonField
-import com.davoa.musiccollision.ui.components.SaloonHeader
-import com.davoa.musiccollision.ui.components.SectionTitle
-import com.davoa.musiccollision.ui.components.brassFrame
-import com.davoa.musiccollision.ui.theme.Saloon
+import com.davoa.musiccollision.ui.components.ButtonStyle
+import com.davoa.musiccollision.ui.components.JukeButton
+import com.davoa.musiccollision.ui.components.JukeField
+import com.davoa.musiccollision.ui.components.NeonHeading
+import com.davoa.musiccollision.ui.components.NeonSign
+import com.davoa.musiccollision.ui.components.chromeFrame
+import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.theme.Juke
 
 @Composable
 fun SettingsScreen(
@@ -64,12 +66,12 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SaloonHeader(Modifier.padding(top = 14.dp))
-        SectionTitle("Настройки")
+        NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
+        NeonHeading("Настройки", color = Juke.NeonCyan, size = 30.sp)
 
-        SaloonCard("Бот с музыкой") {
+        JukeCard("Бот с музыкой") {
             Hint("Username бота, у которого ты брал музыку в личке")
-            SaloonField(
+            JukeField(
                 value = botUsername,
                 onValueChange = onBotUsernameChange,
                 label = "Username",
@@ -77,34 +79,34 @@ fun SettingsScreen(
                 leading = "@",
                 modifier = Modifier.fillMaxWidth(),
             )
-            BrassButton("Обновить полку", onReload, loading = loading)
+            JukeButton("Обновить пластинки", onReload, loading = loading)
         }
 
-        SaloonCard("Яндекс Музыка") {
+        JukeCard("Яндекс Музыка") {
             YandexSection(yandex, onYandexLogin, onYandexCancel, onYandexReload, onYandexLogout)
         }
 
-        SaloonCard("Аккаунт Telegram") {
+        JukeCard("Аккаунт Telegram") {
             Value(account?.name?.ifBlank { null } ?: "—")
             if (!account?.phone.isNullOrBlank()) Hint(account!!.phone)
-            BrassButton("Выйти из Telegram", onLogOut, loading = busy, container = Saloon.WoodLight)
+            JukeButton("Выйти из Telegram", onLogOut, loading = busy, style = ButtonStyle.CHROME)
         }
 
-        SaloonCard("Скачанная музыка") {
+        JukeCard("Скачанная музыка") {
             Value(cacheSize?.let { formatBytes(it) } ?: "считаем…")
             Hint("Треки, которые уже слушал, хранятся на телефоне и играют без интернета")
-            BrassButton("Очистить", onClearCache, loading = busy, container = Saloon.WoodLight)
+            JukeButton("Очистить", onClearCache, loading = busy, style = ButtonStyle.CHROME)
         }
 
-        SaloonCard("Ключи my.telegram.org") {
+        JukeCard("Ключи my.telegram.org") {
             Hint("api_id и api_hash хранятся только на этом телефоне")
-            BrassButton("Изменить ключи", onResetKeys, container = Saloon.WoodLight)
+            JukeButton("Изменить ключи", onResetKeys, style = ButtonStyle.CHROME)
         }
 
         Text(
             "Music Collision ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.labelSmall,
-            color = Saloon.InkSoft,
+            color = Juke.InkSoft,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(16.dp))
@@ -112,29 +114,29 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SaloonCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun JukeCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .shadow(8.dp, RoundedCornerShape(12.dp))
-            .background(Saloon.WoodDarkest.copy(alpha = 0.82f), RoundedCornerShape(12.dp))
-            .brassFrame(corner = 30f)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Juke.NightRaised, Juke.NightPanel)), RoundedCornerShape(12.dp))
+            .chromeFrame(12.dp)
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title.uppercase(), style = MaterialTheme.typography.titleLarge, color = Saloon.Brass)
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(shadow = glow(Juke.NeonAmber, 16f)), color = Juke.NeonAmber)
         content()
     }
 }
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = Saloon.ParchmentDark)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = Juke.Mist)
 }
 
 @Composable
 private fun Value(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = Saloon.Cream)
+    Text(text, style = MaterialTheme.typography.titleMedium, color = Juke.Cream)
 }
 
 private fun formatBytes(bytes: Long): String = when {
@@ -159,27 +161,27 @@ private fun YandexSection(
             Hint("1. Скопируй код  2. Открой страницу и войди в Яндекс  3. Введи код — приложение подхватит вход само")
             Text(
                 state.userCode,
-                style = MaterialTheme.typography.displaySmall.copy(fontFamily = TypewriterFont, letterSpacing = 6.sp),
-                color = Saloon.Brass,
+                style = MaterialTheme.typography.displaySmall.copy(fontFamily = BadgeFont, letterSpacing = 6.sp),
+                color = Juke.NeonAmber,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            BrassButton("Скопировать код", { clipboard.setText(AnnotatedString(state.userCode)) }, container = Saloon.WoodLight)
-            BrassButton("Открыть ya.ru/device", {
+            JukeButton("Скопировать код", { clipboard.setText(AnnotatedString(state.userCode)) }, style = ButtonStyle.CHROME)
+            JukeButton("Открыть ya.ru/device", {
                 clipboard.setText(AnnotatedString(state.userCode))
                 uri.openUri(state.verificationUrl ?: "https://ya.ru/device")
             })
-            BrassButton("Отмена", onCancel, container = Saloon.WoodLight)
+            JukeButton("Отмена", onCancel, style = ButtonStyle.CHROME)
         }
         state.connected -> {
             Value(if (state.loading) "Загружаем «Мне нравится»…" else "Подключено · треков: ${state.trackCount}")
             Hint("На полке показываются треки из «Мне нравится»")
-            BrassButton("Обновить", onReload, loading = state.loading)
-            BrassButton("Выйти из Яндекса", onLogout, container = Saloon.WoodLight)
+            JukeButton("Обновить", onReload, loading = state.loading)
+            JukeButton("Выйти из Яндекса", onLogout, style = ButtonStyle.CHROME)
         }
         else -> {
             Hint("Войди, чтобы добавить на полку треки из «Мне нравится». Нужна подписка Плюс.")
-            BrassButton("Войти через Яндекс", onLogin, loading = state.loading)
+            JukeButton("Войти через Яндекс", onLogin, loading = state.loading)
         }
     }
 }
