@@ -56,9 +56,22 @@ data class SleepTimerUi(val endsAtMs: Long? = null, val endOfTrack: Boolean = fa
     val active: Boolean get() = endsAtMs != null || endOfTrack
 }
 
+sealed interface LyricsUi {
+    data object Idle : LyricsUi
+    data class Loading(val key: String) : LyricsUi
+    data class NotFound(val key: String) : LyricsUi
+    data class Ready(val key: String, val lyrics: com.davoa.musiccollision.data.Lyrics) : LyricsUi
+}
+
 data class AccountUi(val name: String, val phone: String)
 
-enum class AppTheme(val title: String) { JUKEBOX("Музыкальный автомат"), MODERN("Современный") }
+enum class AppTheme(val title: String) {
+    JUKEBOX("Музыкальный автомат"),
+    MODERN("Современный"),
+    CYBER("Неон-киберпанк"),
+    CASSETTE("Кассета 80-х"),
+    LIGHT("Светлая"),
+}
 
 enum class SourceFilter { ALL, FAVORITES, TELEGRAM, YANDEX }
 
@@ -218,8 +231,139 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             durationMs = c.duration.takeIf { d -> d > 0 } ?: 0L,
                         )
                     }
+                    trackListening(c)
+                    if (++tick % 20 == 0) saveResume(c)
                 }
                 delay(250)
+            }
+        }
+    }
+
+    // ---------- listening history ----------
+
+    private val history = container.history
+    private var tick = 0
+    private var listenKey: String? = null
+    private var listenMs = 0L
+    private var listenEvent: com.davoa.musiccollision.data.PlayEvent? = null
+
+    private fun trackListening(c: MediaController) {
+        val track = _playback.value.track
+        if (track?.key != listenKey) {
+            finishListen()
+            listenKey = track?.key
+            listenMs = 0
+        }
+        if (track == null || !c.isPlaying) return
+        listenMs += 250
+        if (listenEvent == null && listenMs >= 30_000) {
+            val ms = listenMs
+            viewModelScope.launch(Dispatchers.IO) { listenEvent = history.add(track, ms) }
+        }
+    }
+
+    private fun finishListen() {
+        val e = listenEvent ?: return
+        val ms = listenMs
+        listenEvent = null
+        viewModelScope.launch(Dispatchers.IO) { history.update(e, ms) }
+    }
+
+    private val _statsPeriod = MutableStateFlow(com.davoa.musiccollision.data.StatsPeriod.MONTH)
+    val statsPeriod = _statsPeriod.asStateFlow()
+    private val _stats = MutableStateFlow<com.davoa.musiccollision.data.Stats?>(null)
+    val stats = _stats.asStateFlow()
+
+    fun loadStats(period: com.davoa.musiccollision.data.StatsPeriod = _statsPeriod.value) {
+        _statsPeriod.value = period
+        viewModelScope.launch(Dispatchers.IO) { _stats.value = history.stats(period) }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            history.clear()
+            _stats.value = history.stats(_statsPeriod.value)
+        }
+    }
+
+    // ---------- continue where you left off ----------
+
+    private var restored = false
+    private var queueDirty = true
+
+    private fun saveResume(c: MediaController) {
+        if (!restored || c.mediaItemCount == 0) return
+        if (queueDirty) {
+            settings.resumeKeys = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+            queueDirty = false
+        }
+        settings.resumeIndex = c.currentMediaItemIndex
+        settings.resumePositionMs = c.currentPosition
+        settings.resumeShuffle = c.shuffleModeEnabled
+        settings.resumeRepeat = c.repeatMode
+    }
+
+    /** After the library loads, put back the last queue, track and position (paused). */
+    private fun tryRestore() {
+        val c = controller ?: return
+        if (restored) return
+        if (c.mediaItemCount > 0) {
+            restored = true
+            return
+        }
+        val keys = settings.resumeKeys
+        if (keys.isEmpty()) {
+            restored = true
+            return
+        }
+        val byKey = _tracks.value.associateBy { it.key }
+        val currentKey = keys.getOrNull(settings.resumeIndex) ?: keys.first()
+        if (byKey[currentKey] == null) return // its source hasn't loaded yet
+        val available = keys.mapNotNull { byKey[it] }
+        val index = available.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
+        val covers = _covers.value
+        c.setMediaItems(available.map { MediaItems.fromTrack(it, covers[it.key]) }, index, settings.resumePositionMs)
+        c.shuffleModeEnabled = settings.resumeShuffle
+        c.repeatMode = settings.resumeRepeat
+        c.prepare()
+        restored = true
+        syncFromPlayer(c)
+    }
+
+    // ---------- sound: equalizer, fades, visualizer, lyrics ----------
+
+    private val fx = container.audioFx
+    val eq = fx.ui
+    val spectrum = fx.spectrum
+    val visualizerOn = fx.visualizerOn
+    fun setEqEnabled(on: Boolean) = fx.setEnabled(on)
+    fun setEqPreset(name: String) = fx.setPreset(name)
+    fun setEqBand(index: Int, levelMb: Int) = fx.setBand(index, levelMb)
+    fun setBass(strength: Int) = fx.setBass(strength)
+    fun setVisualizer(on: Boolean) = fx.setVisualizer(on)
+
+    private val _crossfade = MutableStateFlow(settings.crossfadeSec)
+    val crossfade = _crossfade.asStateFlow()
+    fun setCrossfade(sec: Int) {
+        settings.crossfadeSec = sec
+        _crossfade.value = sec
+    }
+
+    private val lyricsRepo = container.lyrics
+    private val _lyrics = MutableStateFlow<LyricsUi>(LyricsUi.Idle)
+    val lyrics = _lyrics.asStateFlow()
+
+    fun requestLyrics() {
+        val track = _playback.value.track ?: return
+        val current = _lyrics.value
+        if (current is LyricsUi.Ready && current.key == track.key) return
+        if (current is LyricsUi.Loading && current.key == track.key) return
+        _lyrics.value = LyricsUi.Loading(track.key)
+        viewModelScope.launch {
+            val dur = (_playback.value.durationMs / 1000).toInt().takeIf { it > 0 } ?: track.durationSec
+            val found = withContext(Dispatchers.IO) { lyricsRepo.find(track, dur) }
+            if (_playback.value.track?.key == track.key) {
+                _lyrics.value = if (found == null) LyricsUi.NotFound(track.key) else LyricsUi.Ready(track.key, found)
             }
         }
     }
@@ -388,6 +532,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setYm(list)
                 _yandexUi.update { it.copy(connected = true, loading = false, trackCount = list.size) }
                 syncCurrentTrack()
+                tryRestore()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -448,6 +593,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setTg { loaded }
                 if (loaded.isEmpty()) _error.value = "В чате с ботом не нашлось музыки"
                 syncCurrentTrack()
+                tryRestore()
                 loadCovers()
             } catch (e: CancellationException) {
                 throw e
@@ -488,6 +634,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queueDirty = true
                     syncFromPlayer(player)
                 }
 
@@ -499,6 +646,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             })
             syncFromPlayer(c)
+            tryRestore()
         }, ContextCompat.getMainExecutor(app))
     }
 
@@ -540,6 +688,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts the whole shelf into the player queue and starts from [track]. Streams instantly. */
     fun play(track: Track) {
+        restored = true
         val c = controller ?: run {
             _error.value = "Плеер ещё не готов"
             return
@@ -589,6 +738,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun previous() {
         controller?.seekToPrevious()
+    }
+
+    fun seekToMs(ms: Long) {
+        controller?.seekTo(ms)
     }
 
     fun seekTo(fraction: Float) {
@@ -681,6 +834,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        controller?.let { saveResume(it) }
+        finishListen()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controller = null
         super.onCleared()

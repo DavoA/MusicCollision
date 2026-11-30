@@ -135,6 +135,18 @@ class YandexMusicClient(private val token: () -> String?) {
         return result.sortedByDescending { it.likedAt }
     }
 
+    // ---------- lyrics ----------
+
+    /** Synced lyrics in LRC format (or null when Yandex has none). */
+    fun lyricsLrc(trackId: String): String? {
+        val ts = System.currentTimeMillis() / 1000
+        val sign = hmacSha256Base64(ANDROID_SIGN_KEY, "$trackId$ts")
+        val url = "$API/tracks/$trackId/lyrics?format=LRC&timeStamp=$ts&sign=${enc(sign)}"
+        val result = runCatching { JSONObject(http("GET", url)).optJSONObject("result") }.getOrNull() ?: return null
+        val download = result.optString("downloadUrl").takeIf { it.isNotBlank() } ?: return null
+        return runCatching { http("GET", download, auth = false) }.getOrNull()
+    }
+
     // ---------- playback ----------
 
     /** A fresh direct link to the audio file. Links expire, so call this right before playing. */
@@ -234,6 +246,7 @@ class YandexMusicClient(private val token: () -> String?) {
         const val CLIENT_SECRET = "53bc75238f0c4d08a118e51fe9203300"
 
         const val SIGN_SALT = "XGRlBW9FXlekgbPrRHuSiA"
+        const val ANDROID_SIGN_KEY = "p93jhgh689SBReK6ghtw62"
         const val DESKTOP_SIGN_KEY = "kzqU4XhfCaY6B6JTHODeq5"
         const val DESKTOP_CLIENT = "YandexMusicDesktopAppWindows/5.95.0"
         val CODECS = listOf("flac", "flac-mp4", "aac-mp4", "he-aac-mp4", "aac", "he-aac", "mp3")

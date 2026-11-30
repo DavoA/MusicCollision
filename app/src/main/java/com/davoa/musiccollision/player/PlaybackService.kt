@@ -48,6 +48,12 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        // Own audio session so the equalizer / visualizer can attach to it
+        val sessionId = (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
+        player.audioSessionId = sessionId
+        container.audioFx.attach(sessionId)
+        fadeLoop(player, container.settings)
+
         // Preload the next couple of tracks so skipping is instant.
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -74,6 +80,35 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Smooth transition: the volume fades out over the last N seconds of a track and fades
+     * back in at the start of the next one (N from settings, 0 = off).
+     */
+    private fun fadeLoop(player: ExoPlayer, settings: com.davoa.musiccollision.data.AppSettings) {
+        val tick = object : Runnable {
+            override fun run() {
+                val fadeMs = settings.crossfadeSec * 1000L
+                if (fadeMs > 0 && player.isPlaying) {
+                    val pos = player.currentPosition
+                    val dur = player.duration
+                    val out = if (dur > fadeMs * 2) ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f) else 1f
+                    val inn = if (dur > fadeMs * 2) (pos.toFloat() / fadeMs).coerceIn(0f, 1f) else 1f
+                    player.volume = (minOf(out, inn)).coerceAtLeast(0.02f)
+                    fadeTouched = true
+                } else if (fadeMs == 0L && fadeTouched) {
+                    player.volume = 1f
+                    fadeTouched = false
+                }
+                handler.postDelayed(this, 100)
+            }
+        }
+        handler.post(tick)
+    }
+
+    private var fadeTouched = false
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -82,6 +117,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        (application as MusicCollisionApp).container.audioFx.release()
         session?.run {
             player.release()
             release()

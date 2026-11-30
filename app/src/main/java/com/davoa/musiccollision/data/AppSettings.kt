@@ -27,6 +27,44 @@ class AppSettings(context: Context) {
         get() = prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_FAVORITES, value).apply()
 
+    // ---- sound ----
+    var eqEnabled: Boolean
+        get() = prefs.getBoolean("eq_on", false)
+        set(v) = prefs.edit().putBoolean("eq_on", v).apply()
+    var eqPreset: String
+        get() = prefs.getString("eq_preset", "Ровно") ?: "Ровно"
+        set(v) = prefs.edit().putString("eq_preset", v).apply()
+    var eqBands: List<Int>
+        get() = prefs.getString("eq_bands", "")!!.split(",").mapNotNull { it.toIntOrNull() }
+        set(v) = prefs.edit().putString("eq_bands", v.joinToString(",")).apply()
+    var bassBoost: Int
+        get() = prefs.getInt("bass", 0)
+        set(v) = prefs.edit().putInt("bass", v).apply()
+    var visualizer: Boolean
+        get() = prefs.getBoolean("viz", false)
+        set(v) = prefs.edit().putBoolean("viz", v).apply()
+    /** Fade between tracks, seconds (0 = off). */
+    var crossfadeSec: Int
+        get() = prefs.getInt("crossfade", 0)
+        set(v) = prefs.edit().putInt("crossfade", v).apply()
+
+    // ---- resume ----
+    var resumeKeys: List<String>
+        get() = prefs.getString("resume_keys", "")!!.split("\n").filter { it.isNotBlank() }
+        set(v) = prefs.edit().putString("resume_keys", v.joinToString("\n")).apply()
+    var resumeIndex: Int
+        get() = prefs.getInt("resume_index", 0)
+        set(v) = prefs.edit().putInt("resume_index", v).apply()
+    var resumePositionMs: Long
+        get() = prefs.getLong("resume_pos", 0)
+        set(v) = prefs.edit().putLong("resume_pos", v).apply()
+    var resumeShuffle: Boolean
+        get() = prefs.getBoolean("resume_shuffle", false)
+        set(v) = prefs.edit().putBoolean("resume_shuffle", v).apply()
+    var resumeRepeat: Int
+        get() = prefs.getInt("resume_repeat", 0)
+        set(v) = prefs.edit().putInt("resume_repeat", v).apply()
+
     fun saveKeys(apiId: Int, apiHash: String) {
         prefs.edit().putInt(KEY_API_ID, apiId).putString(KEY_API_HASH, apiHash).apply()
     }

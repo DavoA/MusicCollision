@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -36,6 +37,7 @@ enum class PlayerIcon(val vector: ImageVector) {
     RECORD(Icons.Rounded.Album),
     SETTINGS(Icons.Rounded.Tune),
     CLOSE(Icons.Rounded.Close),
+    STATS(Icons.Rounded.Insights),
 }
 
 @Composable

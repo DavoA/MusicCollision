@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Speed
@@ -137,6 +139,9 @@ fun NowPlayingScreen(
     onSpeed: (Float) -> Unit,
     sleepTimer: SleepTimerUi,
     onSleepTimer: (Int?) -> Unit,
+    onLyrics: () -> Unit = {},
+    onEqualizer: () -> Unit = {},
+    spectrum: FloatArray? = null,
 ) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -222,6 +227,7 @@ fun NowPlayingScreen(
                 onTogglePlay = onToggle,
                 onNext = onNext,
                 onPrevious = onPrevious,
+                spectrum = spectrum,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
             Spacer(Modifier.height(14.dp))
@@ -235,7 +241,7 @@ fun NowPlayingScreen(
                 contentKey = { it?.key },
                 label = "title",
             ) { track ->
-                Box {
+                Box(Modifier.pressable({ sheet = Sheet.INFO })) {
                 TitleStrip(Modifier.fillMaxWidth().padding(end = 0.dp)) {
                     Text(
                         track?.title ?: "Выбери пластинку",
@@ -309,6 +315,8 @@ fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassTool(Icons.Rounded.Replay10, onClick = { onSkipBy(-10_000) })
+                GlassTool(Icons.Rounded.Lyrics, onClick = onLyrics)
+                GlassTool(Icons.Rounded.Equalizer, onClick = onEqualizer)
                 GlassTool(
                     Icons.Rounded.Bedtime,
                     badge = sleepBadge(sleepTimer),
@@ -321,7 +329,6 @@ fun NowPlayingScreen(
                     active = speed != 1f,
                     onClick = { onSpeed(nextSpeed(speed)) },
                 )
-                GlassTool(Icons.Rounded.Info, onClick = { sheet = Sheet.INFO })
                 GlassTool(Icons.Rounded.Forward10, onClick = { onSkipBy(10_000) })
             }
             Spacer(Modifier.height(18.dp))
@@ -413,7 +420,7 @@ private fun GlassTool(icon: ImageVector, badge: String? = null, active: Boolean 
         Box(
             Modifier
                 .padding(top = 6.dp, end = 6.dp)
-                .size(50.dp)
+                .size(46.dp)
                 .shadow(if (active) 12.dp else 0.dp, CircleShape, ambientColor = Juke.NeonAmber, spotColor = Juke.NeonAmber)
                 .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))), CircleShape)
                 .border(1.dp, ring, CircleShape)

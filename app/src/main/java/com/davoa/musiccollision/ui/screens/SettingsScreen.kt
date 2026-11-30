@@ -58,6 +58,7 @@ fun SettingsScreen(
     onYandexCancel: () -> Unit,
     onYandexReload: () -> Unit,
     onYandexLogout: () -> Unit,
+    sound: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onRefreshCache() }
 
@@ -74,6 +75,8 @@ fun SettingsScreen(
         JukeCard("Оформление") {
             com.davoa.musiccollision.ui.modern.ThemePicker(theme, onTheme, modern = false)
         }
+
+        JukeCard("Звук") { sound() }
 
         JukeCard("Бот с музыкой") {
             Hint("Username бота, у которого ты брал музыку в личке")

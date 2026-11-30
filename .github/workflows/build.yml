@@ -81,6 +81,7 @@ jobs:
           curl -fsSL -o app/src/main/res/font/monoton.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/monoton/Monoton-Regular.ttf
           curl -fsSL -o app/src/main/res/font/lobster.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/lobster/Lobster-Regular.ttf
           curl -fsSL -o app/src/main/res/font/russo_one.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/russoone/RussoOne-Regular.ttf
+          curl -fsSL -o app/src/main/res/font/rubik_mono_one.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/rubikmonoone/RubikMonoOne-Regular.ttf
           ls -la app/src/main/res/font
 
       - uses: actions/setup-java@v4

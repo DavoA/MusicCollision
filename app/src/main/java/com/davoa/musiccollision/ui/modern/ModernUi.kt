@@ -66,6 +66,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
@@ -167,12 +170,12 @@ fun rememberAccentOf(coverPath: String?): Color {
                 runCatching {
                     val p = Palette.from(bmp.asAndroidBitmap()).maximumColorCount(16).generate()
                     val rgb = p.darkVibrantSwatch?.rgb ?: p.vibrantSwatch?.rgb ?: p.mutedSwatch?.rgb ?: p.dominantSwatch?.rgb
-                    rgb?.let { lerp(Color(it), Color.Black, 0.25f) }
+                    rgb?.let { if (Modern.skin.isLight) lerp(Color(it), Color.White, 0.45f) else lerp(Color(it), Color.Black, 0.25f) }
                 }.getOrNull()
             }
         }
     }
-    val animated by animateColorAsState(color ?: Color(0xFF3A3A4A), tween(800), label = "accent")
+    val animated by animateColorAsState(color ?: (if (Modern.skin.isLight) Color(0xFFD9D4F5) else Color(0xFF3A3A4A)), tween(800), label = "accent")
     return animated
 }
 
@@ -218,6 +221,7 @@ fun ModernScaffold(
 ) {
     BackHandler(enabled = tab != Tab.SHELF) { onTab(Tab.SHELF) }
     Box(Modifier.fillMaxSize().background(Modern.Bg)) {
+        SkinDecor(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = tab,
@@ -297,12 +301,13 @@ private fun ModernBottomBar(tab: Tab, onTab: (Tab) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Modern.Bg.copy(alpha = 0.9f), Color.Black)))
+            .background(Brush.verticalGradient(listOf(Modern.Bg.copy(alpha = 0.92f), lerp(Modern.Bg, if (Modern.skin.isLight) Color.White else Color.Black, 0.7f))))
             .padding(top = 8.dp, bottom = 10.dp),
     ) {
         listOf(
             Triple(Tab.SHELF, Icons.Rounded.Home, "Музыка"),
             Triple(Tab.NOW, Icons.Rounded.LibraryMusic, "Играет"),
+            Triple(Tab.STATS, Icons.Rounded.Insights, "Итоги"),
             Triple(Tab.SETTINGS, Icons.Rounded.Settings, "Настройки"),
         ).forEach { (t, icon, label) ->
             val selected = t == tab
@@ -482,8 +487,8 @@ private fun SearchPill(query: String, onQueryChange: (String) -> Unit) {
         textStyle = MaterialTheme.typography.titleMedium,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
+            focusedContainerColor = if (Modern.skin.isLight) Modern.SurfaceHigh else Color.White,
+            unfocusedContainerColor = if (Modern.skin.isLight) Modern.SurfaceHigh else Color.White,
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent,
             focusedTextColor = Color.Black,
@@ -498,7 +503,7 @@ private fun SearchPill(query: String, onQueryChange: (String) -> Unit) {
 @Composable
 private fun ModernChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) Modern.Accent else Modern.SurfaceHigh, label = "chipBg")
-    val fg by animateColorAsState(if (selected) Color.Black else Modern.Text, label = "chipFg")
+    val fg by animateColorAsState(if (selected) Modern.OnAccent else Modern.Text, label = "chipFg")
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
@@ -523,9 +528,9 @@ private fun PillButton(text: String, onClick: () -> Unit, filled: Boolean = true
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = if (filled) Color.Black else Modern.Text, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), color = if (filled) Modern.OnAccent else Modern.Text, strokeWidth = 2.dp)
         } else {
-            Text(text, style = MaterialTheme.typography.labelLarge, color = if (filled) Color.Black else Modern.Text)
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (filled) Modern.OnAccent else Modern.Text)
         }
     }
 }
@@ -702,6 +707,9 @@ fun ModernNowPlaying(
     onSpeed: (Float) -> Unit,
     sleepTimer: SleepTimerUi,
     onSleepTimer: (Int?) -> Unit,
+    onLyrics: () -> Unit = {},
+    onEqualizer: () -> Unit = {},
+    spectrum: FloatArray? = null,
 ) {
     val accent = rememberAccentOf(coverPath)
     var sheet by remember { mutableStateOf<ModernSheetKind?>(null) }
@@ -712,7 +720,7 @@ fun ModernNowPlaying(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(accent, lerp(accent, Color.Black, 0.6f), Color(0xFF0A0A0A)))),
+            .background(Brush.verticalGradient(listOf(accent, lerp(accent, Modern.Bg, 0.6f), Modern.Bg))),
     ) {
         Column(
             Modifier
@@ -755,8 +763,16 @@ fun ModernNowPlaying(
             }
 
             Spacer(Modifier.height(28.dp))
-            SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious)
-            Spacer(Modifier.height(28.dp))
+            SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious, playback.track, progress)
+            AnimatedVisibility(spectrum != null) {
+                com.davoa.musiccollision.ui.features.SpectrumBars(
+                    spectrum ?: FloatArray(0),
+                    listOf(Modern.Accent, Modern.Accent2),
+                    Modifier.fillMaxWidth().height(44.dp).padding(top = 12.dp),
+                    mirrored = true,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
 
             // title + favourite
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -767,7 +783,7 @@ fun ModernNowPlaying(
                     modifier = Modifier.weight(1f),
                     label = "modernTitle",
                 ) { track ->
-                    Column {
+                    Column(Modifier.pressable({ sheet = ModernSheetKind.INFO })) {
                         Text(
                             track?.title ?: "Ничего не играет",
                             style = MaterialTheme.typography.headlineSmall,
@@ -803,12 +819,12 @@ fun ModernNowPlaying(
                     Icon(Icons.Rounded.SkipPrevious, null, tint = Modern.Text, modifier = Modifier.size(40.dp))
                 }
                 Box(
-                    Modifier.size(70.dp).shadow(12.dp, CircleShape).background(Color.White, CircleShape).pressable(onToggle),
+                    Modifier.size(70.dp).shadow(12.dp, CircleShape, ambientColor = Modern.Accent, spotColor = Modern.Accent).background(if (Modern.skin.art == com.davoa.musiccollision.ui.theme.ArtStyle.COVER) Modern.Text else Modern.Accent, CircleShape).pressable(onToggle),
                     contentAlignment = Alignment.Center,
                 ) {
                     Crossfade(playback.isPlaying, label = "bigPlay") {
-                        if (playback.isBuffering) CircularProgressIndicator(Modifier.size(28.dp), color = Color.Black, strokeWidth = 3.dp)
-                        else Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(40.dp))
+                        if (playback.isBuffering) CircularProgressIndicator(Modifier.size(28.dp), color = Modern.Bg, strokeWidth = 3.dp)
+                        else Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = if (Modern.skin.art == com.davoa.musiccollision.ui.theme.ArtStyle.COVER) Modern.Bg else Modern.OnAccent, modifier = Modifier.size(40.dp))
                     }
                 }
                 Box(Modifier.size(52.dp).pressable(onNext), contentAlignment = Alignment.Center) {
@@ -820,9 +836,10 @@ fun ModernNowPlaying(
             Spacer(Modifier.height(22.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 SmallAction(Icons.Rounded.Replay10, null) { onSkipBy(-10_000) }
+                SmallAction(Icons.Rounded.Lyrics, null) { onLyrics() }
+                SmallAction(Icons.Rounded.Equalizer, null) { onEqualizer() }
                 SmallAction(Icons.Rounded.Bedtime, sleepText(sleepTimer), active = sleepTimer.active) { sheet = ModernSheetKind.SLEEP }
                 SmallAction(Icons.Rounded.Speed, if (speed != 1f) speedText(speed) else null, active = speed != 1f) { onSpeed(nextSpeedOf(speed)) }
-                SmallAction(Icons.Rounded.Info, null) { sheet = ModernSheetKind.INFO }
                 SmallAction(Icons.Rounded.Forward10, null) { onSkipBy(10_000) }
             }
             Spacer(Modifier.height(28.dp))
@@ -931,7 +948,15 @@ private fun nextSpeedOf(s: Float) = when {
 
 /** Big cover: shrinks a little on pause, follows the finger and flies away on swipe. */
 @Composable
-private fun SwipeableArtwork(coverPath: String?, playing: Boolean, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit) {
+private fun SwipeableArtwork(
+    coverPath: String?,
+    playing: Boolean,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    track: Track? = null,
+    progress: Float = 0f,
+) {
     val scope = rememberCoroutineScope()
     val swipe = remember { Animatable(0f) }
     var switching by remember { mutableStateOf(false) }
@@ -980,7 +1005,11 @@ private fun SwipeableArtwork(coverPath: String?, playing: Boolean, onToggle: () 
                     }
                 },
         ) {
-            CoverArt(coverPath, Modifier.fillMaxSize(), corner = 10.dp, iconSize = 96.dp)
+            when (Modern.skin.art) {
+                com.davoa.musiccollision.ui.theme.ArtStyle.COVER -> CoverArt(coverPath, Modifier.fillMaxSize(), corner = 10.dp, iconSize = 96.dp)
+                com.davoa.musiccollision.ui.theme.ArtStyle.CYBER -> CyberArt(coverPath, playing, Modifier.fillMaxSize())
+                com.davoa.musiccollision.ui.theme.ArtStyle.CASSETTE -> CassetteArt(track, coverPath, playing, progress, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -1022,7 +1051,7 @@ private fun ToggleDot(icon: ImageVector, active: Boolean, onClick: () -> Unit) {
 @Composable
 private fun SmallAction(icon: ImageVector, badge: String?, active: Boolean = false, onClick: () -> Unit) {
     val tint by animateColorAsState(if (active) Modern.Accent else Modern.Text.copy(alpha = 0.75f), label = "smallAction")
-    Column(Modifier.width(56.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(48.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
         AnimatedVisibility(badge != null) {
             Text(badge.orEmpty(), style = MaterialTheme.typography.labelSmall, color = Modern.Accent, modifier = Modifier.padding(top = 2.dp))
@@ -1057,9 +1086,10 @@ private fun ThinSeekBar(progress: Float, onDrag: (Float?) -> Unit, onSeek: (Floa
     ) {
         val h = (4.dp.toPx() + 3.dp.toPx() * thick)
         val cy = size.height / 2
-        drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
-        drawRoundRect(if (drag != null) Modern.Accent else Color.White, Offset(0f, cy - h / 2), Size(size.width * shown, h), CornerRadius(h / 2))
-        drawCircle(Color.White, 6.dp.toPx() + 3.dp.toPx() * thick, Offset(size.width * shown, cy))
+        val fg = if (Modern.skin.art == com.davoa.musiccollision.ui.theme.ArtStyle.COVER) Modern.Text else Modern.Accent
+        drawRoundRect(Modern.Text.copy(alpha = 0.22f), Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(if (drag != null) Modern.Accent else fg, Offset(0f, cy - h / 2), Size(size.width * shown, h), CornerRadius(h / 2))
+        drawCircle(fg, 6.dp.toPx() + 3.dp.toPx() * thick, Offset(size.width * shown, cy))
     }
 }
 
@@ -1087,6 +1117,7 @@ fun ModernSettings(
     onYandexCancel: () -> Unit,
     onYandexReload: () -> Unit,
     onYandexLogout: () -> Unit,
+    sound: @Composable () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onRefreshCache() }
     val uri = LocalUriHandler.current
@@ -1101,6 +1132,8 @@ fun ModernSettings(
         Section("Оформление") {
             ThemePicker(theme, onTheme, modern = true)
         }
+
+        Section("Звук") { sound() }
 
         Section("Бот с музыкой") {
             OutlinedTextField(
@@ -1195,21 +1228,22 @@ private fun formatBytesM(bytes: Long): String = when {
 
 @Composable
 fun ThemePicker(current: AppTheme, onPick: (AppTheme) -> Unit, modern: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppTheme.entries.forEach { theme ->
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(AppTheme.entries.toList()) { theme ->
             val selected = theme == current
             val ring by animateColorAsState(
-                if (selected) (if (modern) Modern.Accent else Juke.NeonCyan) else Color.White.copy(alpha = 0.15f),
+                if (selected) (if (modern) Modern.Accent else Juke.NeonCyan) else Color.Gray.copy(alpha = 0.3f),
                 label = "themeRing",
             )
+            val lift by animateFloatAsState(if (selected) 1f else 0.94f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "themeLift")
             Column(
-                Modifier.weight(1f).pressable({ onPick(theme) }),
+                Modifier.width(96.dp).graphicsLayer { scaleX = lift; scaleY = lift }.pressable({ onPick(theme) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(0.62f)
+                        .aspectRatio(0.6f)
                         .clip(RoundedCornerShape(12.dp))
                         .border(if (selected) 3.dp else 1.dp, ring, RoundedCornerShape(12.dp)),
                 ) {
@@ -1221,6 +1255,7 @@ fun ThemePicker(current: AppTheme, onPick: (AppTheme) -> Unit, modern: Boolean) 
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) ring else (if (modern) Modern.TextDim else Juke.Mist),
                     textAlign = TextAlign.Center,
+                    maxLines = 2,
                 )
             }
         }
@@ -1255,6 +1290,37 @@ private fun ThemePreview(theme: AppTheme) {
                 // bubble tubes
                 drawRect(Juke.NeonCyan.copy(alpha = 0.7f), Offset(0f, 0f), Size(w * 0.04f, h))
                 drawRect(Juke.NeonCyan.copy(alpha = 0.7f), Offset(w * 0.96f, 0f), Size(w * 0.04f, h))
+            }
+            AppTheme.CYBER -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF1E1238), Color(0xFF0A0614))))
+                for (i in 0..6) {
+                    val y = h * (0.75f + i * i * 0.006f)
+                    drawLine(Color(0xFFFF2A6D).copy(alpha = 0.6f), Offset(0f, y), Offset(w, y), 1.5f)
+                }
+                for (i in -4..4) drawLine(Color(0xFFFF2A6D).copy(alpha = 0.5f), Offset(w / 2 + i * w * 0.06f, h * 0.75f), Offset(w / 2 + i * w * 0.3f, h), 1.5f)
+                drawRoundRect(Color(0xFF00F0FF), Offset(w * 0.15f, h * 0.12f), Size(w * 0.7f, w * 0.7f), CornerRadius(6f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+                drawRoundRect(Color(0xFFFF2A6D).copy(alpha = 0.5f), Offset(w * 0.18f, h * 0.14f), Size(w * 0.64f, w * 0.64f), CornerRadius(4f))
+                drawCircle(Color(0xFF00F0FF), w * 0.09f, Offset(w / 2, h * 0.66f))
+            }
+            AppTheme.CASSETTE -> {
+                drawRect(Color(0xFF1F1A17))
+                listOf(Color(0xFFFFC300), Color(0xFFFF8A00), Color(0xFFE63946), Color(0xFF2A9D8F)).forEachIndexed { i, c ->
+                    drawRect(c, Offset(0f, h * (0.06f + i * 0.035f)), Size(w, h * 0.03f))
+                }
+                drawRoundRect(Color(0xFF2B2420), Offset(w * 0.08f, h * 0.3f), Size(w * 0.84f, h * 0.3f), CornerRadius(8f))
+                drawRoundRect(Color(0xFFF4E9D8), Offset(w * 0.14f, h * 0.33f), Size(w * 0.72f, h * 0.12f), CornerRadius(4f))
+                drawCircle(Color(0xFF8A7764), w * 0.08f, Offset(w * 0.33f, h * 0.52f))
+                drawCircle(Color(0xFF8A7764), w * 0.08f, Offset(w * 0.67f, h * 0.52f))
+                drawCircle(Color(0xFFFF8A00), w * 0.09f, Offset(w / 2, h * 0.8f))
+            }
+            AppTheme.LIGHT -> {
+                drawRect(Color(0xFFF6F6F9))
+                drawRoundRect(Color(0xFFB9A8FF), Offset(w * 0.12f, h * 0.1f), Size(w * 0.76f, w * 0.76f), CornerRadius(8f))
+                drawRoundRect(Color(0xFF111114), Offset(w * 0.12f, h * 0.6f), Size(w * 0.5f, h * 0.03f), CornerRadius(4f))
+                drawRoundRect(Color(0xFF9A9AA5), Offset(w * 0.12f, h * 0.65f), Size(w * 0.3f, h * 0.025f), CornerRadius(4f))
+                drawRoundRect(Color(0xFFE0E0E8), Offset(w * 0.12f, h * 0.72f), Size(w * 0.76f, 4f), CornerRadius(2f))
+                drawRoundRect(Color(0xFF6C4DFF), Offset(w * 0.12f, h * 0.72f), Size(w * 0.35f, 4f), CornerRadius(2f))
+                drawCircle(Color(0xFF111114), w * 0.1f, Offset(w / 2, h * 0.84f))
             }
             AppTheme.MODERN -> {
                 drawRect(Brush.verticalGradient(listOf(Color(0xFF6B2D5C), Color(0xFF1A1A1A), Color(0xFF0A0A0A))))

@@ -209,6 +209,7 @@ fun JukeboxDeck(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    spectrum: FloatArray? = null,
 ) {
     val neon by rememberNeonColor()
     val spin = rememberSpinAngle(playing)
@@ -295,7 +296,7 @@ fun JukeboxDeck(
         }
         // magazine of waiting records + tonearm + glass reflection
         Canvas(Modifier.fillMaxSize()) {
-            drawMagazine()
+            if (spectrum != null) drawSpectrum(spectrum) else drawMagazine()
             drawChromeTonearm(arm, recordCenter = Offset(size.width / 2, size.height * 0.18f + recordSide.toPx() / 2), recordR = recordSide.toPx() / 2)
             drawGlass()
         }
@@ -346,6 +347,23 @@ private fun DrawScope.drawDeckWindow(neon: Color) {
     for (i in 4 downTo 1) drawPath(innerPath, neon.copy(alpha = 0.08f * (5 - i)), style = Stroke(i * 5.dp.toPx()))
     drawPath(innerPath, Color.White.copy(alpha = 0.9f), style = Stroke(1.5.dp.toPx()))
     drawPath(innerPath, neon, style = Stroke(3.dp.toPx()))
+}
+
+/** Real spectrum as neon bars along the bottom of the window. */
+private fun DrawScope.drawSpectrum(levels: FloatArray) {
+    val left = size.width * 0.14f
+    val width = size.width * 0.72f
+    val baseY = size.height * 0.94f
+    val maxH = size.height * 0.2f
+    val n = levels.size
+    val w = width / n
+    for (i in 0 until n) {
+        val h = maxH * levels[i].coerceIn(0.03f, 1f)
+        val color = lerp(Juke.NeonCyan, Juke.NeonPink, i / n.toFloat())
+        drawRoundRect(color.copy(alpha = 0.25f), Offset(left + i * w - 1f, baseY - h - 2f), Size(w * 0.75f + 2f, h + 4f), CornerRadius(4f))
+        drawRoundRect(color, Offset(left + i * w, baseY - h), Size(w * 0.75f, h), CornerRadius(3f))
+    }
+    drawRoundRect(Juke.chrome(false), Offset(left - 6f, baseY + 2f), Size(width + 6f, 4.dp.toPx()), CornerRadius(4f))
 }
 
 /** Records standing on edge in the changer's magazine at the bottom of the window. */

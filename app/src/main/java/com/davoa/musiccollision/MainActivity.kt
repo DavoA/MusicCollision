@@ -26,12 +26,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.BubbleTubes
+import com.davoa.musiccollision.ui.components.NeonHeading
+import com.davoa.musiccollision.ui.components.NeonSign
+import com.davoa.musiccollision.ui.components.glow
+import com.davoa.musiccollision.ui.features.EqualizerSheet
+import com.davoa.musiccollision.ui.features.FeatureStyle
+import com.davoa.musiccollision.ui.features.LyricsSheet
+import com.davoa.musiccollision.ui.features.SoundSettings
+import com.davoa.musiccollision.ui.features.StatsScreen
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.sp
 import com.davoa.musiccollision.ui.modern.ModernNowPlaying
 import com.davoa.musiccollision.ui.modern.ModernScaffold
 import com.davoa.musiccollision.ui.modern.ModernSettings
 import com.davoa.musiccollision.ui.modern.ModernShelf
 import com.davoa.musiccollision.ui.theme.Modern
 import com.davoa.musiccollision.ui.theme.ModernTheme
+import com.davoa.musiccollision.ui.theme.Skins
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -68,8 +79,19 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val theme by vm.theme.collectAsStateWithLifecycle()
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = theme == AppTheme.LIGHT
+                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = theme == AppTheme.LIGHT
+            }
             Crossfade(theme, animationSpec = tween(500), label = "theme") { t ->
-                if (t == AppTheme.MODERN) {
+                if (t != AppTheme.JUKEBOX) {
+                    Modern.skin = when (t) {
+                        AppTheme.CYBER -> Skins.Cyber
+                        AppTheme.CASSETTE -> Skins.Cassette
+                        AppTheme.LIGHT -> Skins.Light
+                        else -> Skins.Modern
+                    }
                     ModernTheme {
                         Box(Modifier.fillMaxSize().background(Modern.Bg)) {
                             Box(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -144,8 +166,32 @@ private fun LibraryRoute(vm: MainViewModel) {
     val sleepTimer by vm.sleepTimer.collectAsStateWithLifecycle()
     val currentCover = playback.track?.let { covers[it.key] }
     val theme by vm.theme.collectAsStateWithLifecycle()
+    val eq by vm.eq.collectAsStateWithLifecycle()
+    val spectrum by vm.spectrum.collectAsStateWithLifecycle()
+    val visualizerOn by vm.visualizerOn.collectAsStateWithLifecycle()
+    val crossfade by vm.crossfade.collectAsStateWithLifecycle()
+    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val statsPeriod by vm.statsPeriod.collectAsStateWithLifecycle()
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showEq by rememberSaveable { mutableStateOf(false) }
+    val modern = theme != AppTheme.JUKEBOX
+    val fStyle = if (modern) modernFeatureStyle() else jukeFeatureStyle()
+    val liveSpectrum = if (visualizerOn) spectrum else null
 
-    if (theme == AppTheme.MODERN) {
+    // Lyrics follow the current track while open
+    LaunchedEffect(playback.track?.key, showLyrics) { if (showLyrics) vm.requestLyrics() }
+    if (showLyrics) {
+        LyricsSheet(lyrics, playback.positionMs, fStyle, onRequest = vm::requestLyrics, onSeek = { vm.seekToMs(it) }, onDismiss = { showLyrics = false })
+    }
+    if (showEq) {
+        EqualizerSheet(eq, fStyle, onDismiss = { showEq = false }, onEnabled = vm::setEqEnabled, onPreset = vm::setEqPreset, onBand = vm::setEqBand, onBass = vm::setBass)
+    }
+    val sound: @Composable () -> Unit = {
+        SoundSettings(crossfade, vm::setCrossfade, visualizerOn, vm::setVisualizer, { showEq = true }, fStyle)
+    }
+
+    if (theme != AppTheme.JUKEBOX) {
         ModernScaffold(
             tab = tab,
             onTab = { tab = it },
@@ -195,7 +241,13 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onSpeed = vm::setSpeed,
                     sleepTimer = sleepTimer,
                     onSleepTimer = vm::setSleepTimer,
+                    onLyrics = { showLyrics = true },
+                    onEqualizer = { showEq = true },
+                    spectrum = liveSpectrum,
                 )
+                Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
+                    Text("Итоги", style = MaterialTheme.typography.displaySmall, color = Modern.Text, modifier = Modifier.padding(top = 20.dp))
+                }
                 Tab.SETTINGS -> ModernSettings(
                     theme = theme,
                     onTheme = vm::setTheme,
@@ -215,6 +267,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                     onYandexCancel = vm::cancelYandexLogin,
                     onYandexReload = vm::loadYandex,
                     onYandexLogout = vm::yandexLogout,
+                    sound = sound,
                 )
             }
         }
@@ -271,7 +324,14 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onSpeed = vm::setSpeed,
                 sleepTimer = sleepTimer,
                 onSleepTimer = vm::setSleepTimer,
+                onLyrics = { showLyrics = true },
+                onEqualizer = { showEq = true },
+                spectrum = liveSpectrum,
             )
+            Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
+                NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
+                NeonHeading("Итоги", color = Juke.NeonCyan, size = 30.sp)
+            }
             Tab.SETTINGS -> SettingsScreen(
                 theme = theme,
                 onTheme = vm::setTheme,
@@ -291,10 +351,36 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onYandexCancel = vm::cancelYandexLogin,
                 onYandexReload = vm::loadYandex,
                 onYandexLogout = vm::yandexLogout,
+                sound = sound,
             )
         }
     }
 }
+
+@Composable
+private fun jukeFeatureStyle() = FeatureStyle(
+    sheet = Juke.NightPanel,
+    card = Juke.NightRaised,
+    text = Juke.Cream,
+    textDim = Juke.Mist,
+    accent = Juke.NeonAmber,
+    accent2 = Juke.NeonPink,
+    onAccent = Juke.Night,
+    title = MaterialTheme.typography.headlineSmall.copy(shadow = glow(Juke.NeonAmber, 16f)),
+    glow = true,
+)
+
+@Composable
+private fun modernFeatureStyle() = FeatureStyle(
+    sheet = Modern.Surface,
+    card = Modern.SurfaceHigh,
+    text = Modern.Text,
+    textDim = Modern.TextDim,
+    accent = Modern.Accent,
+    accent2 = Modern.Accent2,
+    onAccent = Modern.OnAccent,
+    title = MaterialTheme.typography.headlineSmall,
+)
 
 @Composable
 private fun ErrorBanner(vm: MainViewModel) {

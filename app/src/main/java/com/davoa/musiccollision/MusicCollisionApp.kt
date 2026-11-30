@@ -12,6 +12,9 @@ class AppContainer(app: Application) {
     val telegram = TelegramClient(app)
     val telegramMusic = TelegramMusicRepository(telegram)
     val yandex = YandexMusicClient { settings.yandexToken }
+    val audioFx = com.davoa.musiccollision.player.AudioFx(settings)
+    val history = com.davoa.musiccollision.data.PlayHistory(app)
+    val lyrics = com.davoa.musiccollision.data.LyricsRepository(yandex)
 }
 
 class MusicCollisionApp : Application() {
