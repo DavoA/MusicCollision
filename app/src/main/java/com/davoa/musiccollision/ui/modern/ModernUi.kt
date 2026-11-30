@@ -769,8 +769,24 @@ fun ModernNowPlaying(
             }
 
             Spacer(Modifier.height(28.dp))
-            SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious, playback.track, progress)
-            AnimatedVisibility(spectrum != null) {
+            if (Modern.skin.art == com.davoa.musiccollision.ui.theme.ArtStyle.CASSETTE) {
+                CassetteDeck(
+                    track = playback.track,
+                    coverPath = coverPath,
+                    playing = playback.isPlaying,
+                    progress = progress,
+                    positionMs = playback.positionMs,
+                    spectrum = spectrum,
+                    onToggle = onToggle,
+                    onPlay = { if (!playback.isPlaying) onToggle() },
+                    onPause = { if (playback.isPlaying) onToggle() },
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                )
+            } else {
+                SwipeableArtwork(coverPath, playback.isPlaying, onToggle, onNext, onPrevious, playback.track, progress)
+            }
+            AnimatedVisibility(spectrum != null && Modern.skin.art != com.davoa.musiccollision.ui.theme.ArtStyle.CASSETTE) {
                 com.davoa.musiccollision.ui.features.SpectrumBars(
                     spectrum ?: FloatArray(0),
                     listOf(Modern.Accent, Modern.Accent2),

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,6 +23,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -187,51 +203,73 @@ fun CyberArt(coverPath: String?, playing: Boolean, modifier: Modifier = Modifier
 }
 
 // ===========================================================================
-// 80s cassette: reels spin, tape moves from left to right with progress
+// 80s cassette
 // ===========================================================================
 
+private val DefaultStripes = listOf(Color(0xFFFFC300), Color(0xFFFF8A00), Color(0xFFE63946), Color(0xFF2A9D8F))
+
+/** Four stripe colours taken from the cover (falls back to classic 80s colours). */
+@Composable
+fun rememberCoverStripes(coverPath: String?): List<Color> {
+    val cover = rememberCover(coverPath)
+    val colors by produceState(DefaultStripes, cover) {
+        value = cover?.let { bmp ->
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    val p = androidx.palette.graphics.Palette.from(bmp.asAndroidBitmap()).maximumColorCount(20).generate()
+                    val picks = listOfNotNull(
+                        p.lightVibrantSwatch, p.vibrantSwatch, p.darkVibrantSwatch, p.lightMutedSwatch, p.mutedSwatch, p.dominantSwatch,
+                    ).map { Color(it.rgb) }.distinct()
+                    if (picks.size >= 2) (picks + picks).take(4) else null
+                }.getOrNull()
+            }
+        } ?: DefaultStripes
+    }
+    return colors
+}
+
+/** Just the cassette (used where there's no deck). */
 @Composable
 fun CassetteArt(track: Track?, coverPath: String?, playing: Boolean, progress: Float, modifier: Modifier = Modifier) {
     val spin = rememberSpinAngle(playing, degreesPerSecond = 260f)
-    val cover = rememberCover(coverPath)
-    val accent = Modern.Accent
-    val red = Modern.Accent2
-    val text = Modern.Text
+    val stripes = rememberCoverStripes(coverPath)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        Cassette(track, coverPath, spin.floatValue, progress, stripes, Modifier.fillMaxWidth().aspectRatio(1.56f))
+    }
+}
+
+@Composable
+private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: Float, stripes: List<Color>, modifier: Modifier) {
+    val cover = rememberCover(coverPath)
+    BoxWithConstraints(modifier) {
         val w = maxWidth
-        Box(Modifier.fillMaxWidth().aspectRatio(1.56f)) {
-            Canvas(Modifier.fillMaxSize()) { drawCassetteBody(spin.floatValue, progress, accent, red) }
-            // label with title (drawn text)
-            Canvas(Modifier.fillMaxSize()) {
-                val paint = android.graphics.Paint().apply {
-                    isAntiAlias = true
-                    color = android.graphics.Color.rgb(40, 30, 25)
-                    textSize = size.height * 0.075f
-                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-                }
-                val title = (track?.title ?: "MIX TAPE").uppercase()
-                val artist = track?.performer.orEmpty()
-                drawContext.canvas.nativeCanvas.drawText(ellipsize(title, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.165f, paint)
-                paint.textSize = size.height * 0.058f
-                paint.typeface = android.graphics.Typeface.MONOSPACE
-                paint.color = android.graphics.Color.rgb(110, 90, 70)
-                drawContext.canvas.nativeCanvas.drawText(ellipsize(artist, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.245f, paint)
-                paint.textSize = size.height * 0.11f
-                paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-                paint.color = android.graphics.Color.argb(255, (red.red * 255).toInt(), (red.green * 255).toInt(), (red.blue * 255).toInt())
-                drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.09f, size.height * 0.235f, paint)
+        Canvas(Modifier.fillMaxSize()) { drawCassetteBody(angle, progress, stripes) }
+        Canvas(Modifier.fillMaxSize()) {
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                color = android.graphics.Color.rgb(40, 30, 25)
+                textSize = size.height * 0.075f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
             }
-            // small cover sticker on the label
-            if (cover != null) {
-                Image(
-                    cover, null,
-                    Modifier
-                        .offset(x = w * 0.84f, y = w * 0.06f)
-                        .size(w * 0.09f)
-                        .clip(RoundedCornerShape(3.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            val title = (track?.title ?: "MIX TAPE").uppercase()
+            val artist = track?.performer.orEmpty()
+            drawContext.canvas.nativeCanvas.drawText(ellipsize(title, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.165f, paint)
+            paint.textSize = size.height * 0.058f
+            paint.typeface = android.graphics.Typeface.MONOSPACE
+            paint.color = android.graphics.Color.rgb(110, 90, 70)
+            drawContext.canvas.nativeCanvas.drawText(ellipsize(artist, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.245f, paint)
+            paint.textSize = size.height * 0.11f
+            paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            val a = stripes[2]
+            paint.color = android.graphics.Color.rgb((a.red * 255).toInt(), (a.green * 255).toInt(), (a.blue * 255).toInt())
+            drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.09f, size.height * 0.235f, paint)
+        }
+        if (cover != null) {
+            Image(
+                cover, null,
+                Modifier.offset(x = w * 0.84f, y = w * 0.06f).size(w * 0.09f).clip(RoundedCornerShape(3.dp)),
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }
@@ -243,29 +281,24 @@ private fun ellipsize(s: String, paint: android.graphics.Paint, max: Float): Str
     return "$t…"
 }
 
-private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, accent: Color, red: Color) {
+private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, stripes: List<Color>) {
     val w = size.width
     val h = size.height
     val shell = CornerRadius(w * 0.04f)
-    // shadow + shell
     drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(6f, 10f), size, shell)
     drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF3A3330), Color(0xFF1E1A18))), cornerRadius = shell)
     drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = shell, style = Stroke(2f))
-    // label
     val labelTop = h * 0.07f
     val label = Size(w * 0.9f, h * 0.55f)
     val labelLeft = w * 0.05f
     drawRoundRect(Color(0xFFF4E9D8), Offset(labelLeft, labelTop), label, CornerRadius(w * 0.02f))
-    // 80s stripes on label
-    listOf(Color(0xFFFFC300), Color(0xFFFF8A00), red, Color(0xFF2A9D8F)).forEachIndexed { i, c ->
+    stripes.take(4).forEachIndexed { i, c ->
         drawRect(c, Offset(labelLeft, h * (0.285f + i * 0.016f)), Size(label.width, h * 0.012f))
     }
-    // window
     val win = Size(w * 0.56f, h * 0.22f)
     val winOff = Offset((w - win.width) / 2, h * 0.37f)
     drawRoundRect(Color(0xFF15110F), winOff, win, CornerRadius(win.height / 2))
     drawRoundRect(Color.White.copy(alpha = 0.06f), winOff, win, CornerRadius(win.height / 2), style = Stroke(2f))
-    // tape on reels
     val left = Offset(w * 0.33f, winOff.y + win.height / 2)
     val right = Offset(w * 0.67f, winOff.y + win.height / 2)
     val hub = h * 0.07f
@@ -275,7 +308,8 @@ private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, accent: Co
     val rightR = hub + (maxTape - hub) * p
     drawCircle(Color(0xFF3B2A20), leftR, left)
     drawCircle(Color(0xFF3B2A20), rightR, right)
-    // hubs with spokes
+    // tape running between the reels
+    drawLine(Color(0xFF3B2A20), Offset(left.x, left.y + leftR), Offset(right.x, right.y + rightR), 2f)
     listOf(left, right).forEach { c ->
         drawCircle(Color(0xFFEDE6DA), hub, c)
         rotate(angle, c) {
@@ -287,14 +321,9 @@ private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, accent: Co
         }
         drawCircle(Color(0xFF15110F), hub * 0.45f, c)
     }
-    // bottom trapezoid with screw holes
     val trapTop = h * 0.74f
     val path = androidx.compose.ui.graphics.Path().apply {
-        moveTo(w * 0.2f, trapTop)
-        lineTo(w * 0.8f, trapTop)
-        lineTo(w * 0.86f, h)
-        lineTo(w * 0.14f, h)
-        close()
+        moveTo(w * 0.2f, trapTop); lineTo(w * 0.8f, trapTop); lineTo(w * 0.86f, h); lineTo(w * 0.14f, h); close()
     }
     drawPath(path, Color(0xFF2A2421))
     listOf(0.32f, 0.44f, 0.56f, 0.68f).forEach { x -> drawCircle(Color(0xFF0E0C0B), h * 0.025f, Offset(w * x, h * 0.9f)) }
@@ -302,6 +331,287 @@ private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, accent: Co
         drawCircle(Color(0xFF8A8A8A), h * 0.022f, it)
         drawLine(Color(0xFF444444), it - Offset(h * 0.014f, 0f), it + Offset(h * 0.014f, 0f), 2f)
     }
-    // glowing "play" LED
-    drawCircle(lerp(accent, Color.White, 0.2f), h * 0.018f, Offset(w * 0.9f, h * 0.8f))
+}
+
+// ===========================================================================
+// Cassette deck: the tape plays inside a deck; changing songs = a hand swaps the cassette
+// ===========================================================================
+
+private fun seg(p: Float, from: Float, to: Float) = ((p - from) / (to - from)).coerceIn(0f, 1f)
+private fun ease(t: Float) = t * t * (3 - 2 * t)
+
+@Composable
+fun CassetteDeck(
+    track: Track?,
+    coverPath: String?,
+    playing: Boolean,
+    progress: Float,
+    positionMs: Long,
+    spectrum: FloatArray?,
+    onToggle: () -> Unit,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The cassette currently in the deck and its cover (changes mid-animation)
+    var shown by remember { mutableStateOf(track) }
+    var shownCover by remember { mutableStateOf(coverPath) }
+    val swap = remember { Animatable(1f) }
+    LaunchedEffect(track?.key) {
+        if (shown == null || shown?.key == track?.key) {
+            shown = track
+            shownCover = coverPath
+            return@LaunchedEffect
+        }
+        swap.snapTo(0f)
+        swap.animateTo(0.5f, tween(750, easing = LinearEasing))
+        shown = track
+        shownCover = coverPath
+        swap.animateTo(1f, tween(850, easing = LinearEasing))
+    }
+    LaunchedEffect(coverPath) { if (shown?.key == track?.key) shownCover = coverPath }
+
+    val p = swap.value
+    val swapping = p < 1f
+    val spin = rememberSpinAngle(playing && !swapping, degreesPerSecond = 260f)
+    val stripes = rememberCoverStripes(shownCover)
+    val fake by com.davoa.musiccollision.ui.components.rememberFakeLevel(playing && !swapping, seed = 5)
+
+    // timeline
+    val doorOpen = if (p < 0.5f) ease(seg(p, 0f, 0.12f)) else 1f - ease(seg(p, 0.88f, 1f))
+    val lift = if (p < 0.5f) ease(seg(p, 0.27f, 0.5f)) else 1f - ease(seg(p, 0.5f, 0.73f))
+    val handDown = when {
+        p < 0.5f -> ease(seg(p, 0.06f, 0.22f))
+        else -> 1f - ease(seg(p, 0.78f, 0.92f))
+    }
+    val grip = if (p < 0.5f) ease(seg(p, 0.22f, 0.27f)) else 1f - ease(seg(p, 0.73f, 0.78f))
+    val dragX = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(0.92f)) {
+        val side = maxWidth
+        val sidePx = constraints.maxWidth.toFloat()
+        val bayTop = maxHeight * 0.12f
+        val bayH = maxHeight * 0.55f
+        val casW = side * 0.8f
+        val casH = casW / 1.56f
+        val casX = (side - casW) / 2
+        val casY = bayTop + (bayH - casH) / 2
+        val travel = with(androidx.compose.ui.platform.LocalDensity.current) { (casY + casH + 40.dp).toPx() }
+
+        // deck body, counter, VU meters
+        Canvas(Modifier.fillMaxSize()) {
+            drawDeckBody(bayTop.toPx(), bayH.toPx())
+            drawCounter(positionMs)
+            val lv = spectrum
+            val l = if (lv != null && lv.isNotEmpty()) lv.take(lv.size / 2).average().toFloat() * 1.6f else fake
+            val r = if (lv != null && lv.isNotEmpty()) lv.drop(lv.size / 2).average().toFloat() * 2.2f else fake * 0.92f
+            drawVu(size.height * 0.705f, l.coerceIn(0f, 1f), "L")
+            drawVu(size.height * 0.745f, r.coerceIn(0f, 1f), "R")
+        }
+        // the cassette (lifted out / in by the hand), swipe to change
+        Box(
+            Modifier
+                .offset(x = casX, y = casY)
+                .size(casW, casH)
+                .graphicsLayer {
+                    translationY = -lift * travel
+                    translationX = dragX.value
+                    rotationZ = dragX.value / sidePx * 6f - lift * 3f
+                }
+                .pointerInput(Unit) {
+                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                        onDragEnd = {
+                            scope.launch {
+                                val v = dragX.value
+                                dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.5f))
+                                if (v < -sidePx * 0.18f) onNext() else if (v > sidePx * 0.18f) onPrevious()
+                            }
+                        },
+                        onDragCancel = { scope.launch { dragX.animateTo(0f) } },
+                    ) { ch, d ->
+                        ch.consume()
+                        scope.launch { dragX.snapTo((dragX.value + d).coerceIn(-sidePx * 0.3f, sidePx * 0.3f)) }
+                    }
+                }
+                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onToggle() }) },
+        ) {
+            Cassette(shown, shownCover, spin.floatValue, progress, stripes, Modifier.fillMaxSize())
+        }
+        // smoked-glass door (tilts open towards you)
+        Canvas(
+            Modifier
+                .offset(x = side * 0.06f, y = bayTop)
+                .size(side * 0.88f, bayH)
+                .graphicsLayer {
+                    rotationX = -doorOpen * 70f
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    cameraDistance = 14f * density
+                    alpha = 1f - doorOpen * 0.35f
+                },
+        ) { drawDoor() }
+        // the hand
+        if (handDown > 0f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val gripX = (casX + casW / 2).toPx()
+                val gripY = casY.toPx() - lift * travel
+                // hand comes from above the screen down to the cassette's top edge
+                val y = gripY - (1f - handDown) * (gripY + size.height * 0.5f)
+                drawHand(Offset(gripX, y), casW.toPx(), grip)
+            }
+        }
+        // transport keys
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(maxHeight * 0.17f)
+                .padding(horizontal = side * 0.05f, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            DeckKey("◀◀", pressed = false, Modifier.weight(1f)) { onPrevious() }
+            DeckKey("▶", pressed = playing, Modifier.weight(1.3f), lit = true) { onPlay() }
+            DeckKey("■", pressed = !playing && track != null, Modifier.weight(1f)) { onPause() }
+            DeckKey("▶▶", pressed = false, Modifier.weight(1f)) { onNext() }
+            DeckKey("⏏", pressed = swapping, Modifier.weight(1f)) { onNext() }
+        }
+    }
+}
+
+@Composable
+private fun DeckKey(label: String, pressed: Boolean, modifier: Modifier, lit: Boolean = false, onClick: () -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val down by animateFloatAsState(if (pressed) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f), label = "key")
+    val accent = Modern.Accent
+    Box(
+        modifier
+            .fillMaxHeight()
+            .graphicsLayer { translationY = down * 6f }
+            .clip(RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp, topStart = 3.dp, topEnd = 3.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFD9D9DE), Color(0xFFA9A9B2), Color(0xFF7C7C86))))
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(
+            label,
+            color = if (lit && pressed) accent else Color(0xFF2A2A30),
+            fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp),
+        )
+    }
+}
+
+private fun DrawScope.drawDeckBody(bayTop: Float, bayH: Float) {
+    val w = size.width
+    val h = size.height
+    val r = CornerRadius(w * 0.05f)
+    drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(0f, 10f), size, r)
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF34343A), Color(0xFF1E1E22), Color(0xFF151517))), cornerRadius = r)
+    // brushed-metal lines
+    var y = 4f
+    while (y < h) {
+        drawLine(Color.White.copy(alpha = 0.025f), Offset(0f, y), Offset(w, y), 1f)
+        y += 3f
+    }
+    drawRoundRect(Brush.linearGradient(listOf(Color(0xFF8E8E96), Color(0xFF3A3A40), Color(0xFF8E8E96))), cornerRadius = r, style = Stroke(3f))
+    // brand
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(200, 200, 210)
+        textSize = h * 0.035f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD_ITALIC)
+        letterSpacing = 0.1f
+    }
+    drawContext.canvas.nativeCanvas.drawText("MC-80  STEREO CASSETTE DECK", w * 0.06f, h * 0.07f, paint)
+    // tape bay
+    drawRoundRect(Color(0xFF0B0B0D), Offset(w * 0.05f, bayTop - 6f), Size(w * 0.9f, bayH + 12f), CornerRadius(14f))
+    drawRoundRect(Color(0xFF55555C), Offset(w * 0.05f, bayTop - 6f), Size(w * 0.9f, bayH + 12f), CornerRadius(14f), style = Stroke(2f))
+    // keys well
+    drawRoundRect(Color(0xFF0E0E10), Offset(w * 0.04f, h * 0.81f), Size(w * 0.92f, h * 0.17f), CornerRadius(10f))
+}
+
+private fun DrawScope.drawCounter(positionMs: Long) {
+    val w = size.width
+    val h = size.height
+    val box = Size(w * 0.2f, h * 0.06f)
+    val off = Offset(w * 0.75f, h * 0.025f)
+    drawRoundRect(Color(0xFF120D04), off, box, CornerRadius(6f))
+    val counter = ((positionMs / 1000.0) * 1.7).toInt() % 1000
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(255, 176, 0)
+        textSize = box.height * 0.8f
+        typeface = android.graphics.Typeface.MONOSPACE
+        setShadowLayer(8f, 0f, 0f, android.graphics.Color.rgb(255, 140, 0))
+        textAlign = android.graphics.Paint.Align.CENTER
+    }
+    drawContext.canvas.nativeCanvas.drawText("%03d".format(counter), off.x + box.width / 2, off.y + box.height * 0.8f, paint)
+}
+
+private fun DrawScope.drawVu(y: Float, level: Float, label: String) {
+    val w = size.width
+    val n = 18
+    val left = w * 0.12f
+    val width = w * 0.82f
+    val cell = width / n
+    val lit = (level * n).toInt()
+    for (i in 0 until n) {
+        val base = when {
+            i >= n - 3 -> Color(0xFFFF3B30)
+            i >= n - 7 -> Color(0xFFFFC300)
+            else -> Color(0xFF34C759)
+        }
+        val on = i < lit
+        drawRoundRect(if (on) base else base.copy(alpha = 0.15f), Offset(left + i * cell, y), Size(cell * 0.75f, size.height * 0.022f), CornerRadius(3f))
+    }
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        color = android.graphics.Color.rgb(170, 170, 180)
+        textSize = size.height * 0.028f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    drawContext.canvas.nativeCanvas.drawText(label, w * 0.06f, y + size.height * 0.022f, paint)
+}
+
+private fun DrawScope.drawDoor() {
+    val r = CornerRadius(12f)
+    drawRoundRect(Color(0xFF0A0A10).copy(alpha = 0.35f), cornerRadius = r)
+    // glass reflections
+    val sheen = androidx.compose.ui.graphics.Path().apply {
+        moveTo(size.width * 0.05f, 0f); lineTo(size.width * 0.3f, 0f); lineTo(size.width * 0.12f, size.height); lineTo(-size.width * 0.1f, size.height); close()
+    }
+    drawPath(sheen, Color.White.copy(alpha = 0.07f))
+    drawRoundRect(Brush.linearGradient(listOf(Color(0xFFB0B0B8), Color(0xFF4A4A52), Color(0xFFB0B0B8))), cornerRadius = r, style = Stroke(5f))
+    // little door tab
+    drawRoundRect(Color(0xFF8E8E96), Offset(size.width * 0.44f, -6f), Size(size.width * 0.12f, 10f), CornerRadius(4f))
+}
+
+/** A simple cartoon hand gripping the cassette's top edge at [grip] (top-centre). */
+private fun DrawScope.drawHand(grip: Offset, cassetteWidth: Float, closed: Float) {
+    val s = cassetteWidth / 300f
+    val skin = Color(0xFFF2C29B)
+    val skinDark = Color(0xFFD9A27A)
+    val sleeve = Modern.Accent2
+    // forearm + sleeve (from far above)
+    drawRoundRect(skin, Offset(grip.x - 28 * s, grip.y - 420 * s), Size(56 * s, 330 * s), CornerRadius(26 * s))
+    drawRoundRect(sleeve, Offset(grip.x - 40 * s, grip.y - 600 * s), Size(80 * s, 420 * s), CornerRadius(30 * s))
+    drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(grip.x - 42 * s, grip.y - 200 * s), Size(84 * s, 16 * s), CornerRadius(8 * s))
+    // palm (behind the cassette edge)
+    drawRoundRect(Brush.verticalGradient(listOf(skin, skinDark)), Offset(grip.x - 62 * s, grip.y - 110 * s), Size(124 * s, 100 * s), CornerRadius(40 * s))
+    // fingers wrap over the edge; when closed they reach further down onto the label
+    val reach = (18 + 22 * closed) * s
+    for (i in 0 until 4) {
+        val fx = grip.x - 54 * s + i * 30 * s
+        drawRoundRect(skin, Offset(fx, grip.y - 30 * s), Size(26 * s, 30 * s + reach + (if (i == 1 || i == 2) 6 * s else 0f)), CornerRadius(13 * s))
+        drawRoundRect(skinDark.copy(alpha = 0.6f), Offset(fx + 4 * s, grip.y + reach - 4 * s), Size(18 * s, 8 * s), CornerRadius(4 * s))
+    }
+    // thumb on the side
+    drawRoundRect(skin, Offset(grip.x + 58 * s, grip.y - 70 * s), Size(30 * s, 70 * s + reach * 0.6f), CornerRadius(15 * s))
 }
