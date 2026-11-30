@@ -30,7 +30,12 @@ data class YandexTrack(
     val coverUrl: String?,
     val likedAt: Int,
     val albumId: String? = null,
+    val artistId: String? = null,
 )
+
+data class YandexArtist(val id: String, val name: String, val coverUrl: String?, val genres: List<String>, val likes: Int)
+
+data class YandexAlbum(val id: String, val title: String, val year: Int, val coverUrl: String?, val trackCount: Int)
 
 /**
  * Minimal client for the *unofficial* Yandex Music API (the one the official apps use).
@@ -130,6 +135,7 @@ class YandexMusicClient(private val token: () -> String?) {
         val cover = t.optString("coverUri").takeIf { it.isNotBlank() && it != "null" }
             ?.let { "https://" + it.replace("%%", "400x400") }
         val albumId = t.optJSONArray("albums")?.optJSONObject(0)?.opt("id")?.toString()
+        val artistId = t.optJSONArray("artists")?.optJSONObject(0)?.opt("id")?.toString()
         return YandexTrack(
             id = id,
             title = t.optString("title", "Без названия") + (version?.let { " ($it)" } ?: ""),
@@ -138,7 +144,56 @@ class YandexMusicClient(private val token: () -> String?) {
             coverUrl = cover,
             likedAt = likedAt,
             albumId = albumId,
+            artistId = artistId,
         )
+    }
+
+    // ---------- artists & albums ----------
+
+    private fun cover(o: JSONObject?, key: String = "uri"): String? =
+        o?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }?.let { "https://" + it.replace("%%", "400x400") }
+
+    private fun parseArtist(a: JSONObject): YandexArtist {
+        val genres = a.optJSONArray("genres")?.let { g -> (0 until g.length()).map { g.optString(it) } }.orEmpty()
+        return YandexArtist(a.opt("id").toString(), a.optString("name"), cover(a.optJSONObject("cover")), genres, a.optInt("likesCount"))
+    }
+
+    /** Best matching artist for a name (used for Telegram tracks, which only have a name). */
+    fun findArtist(name: String): YandexArtist? {
+        val result = JSONObject(http("GET", "$API/search?text=${enc(name)}&type=artist&page=0")).optJSONObject("result") ?: return null
+        val arr = result.optJSONObject("artists")?.optJSONArray("results") ?: return null
+        return arr.optJSONObject(0)?.let { parseArtist(it) }
+    }
+
+    /** Artist page: info, popular tracks and albums (the whole catalogue, not only your library). */
+    fun artistInfo(id: String): Triple<YandexArtist, List<YandexTrack>, List<YandexAlbum>> {
+        val r = JSONObject(http("GET", "$API/artists/$id/brief-info")).getJSONObject("result")
+        val artist = parseArtist(r.getJSONObject("artist"))
+        val pop = r.optJSONArray("popularTracks") ?: JSONArray()
+        val tracks = (0 until pop.length()).mapNotNull { pop.optJSONObject(it)?.let { t -> parseTrack(t, 0) } }
+        val al = r.optJSONArray("albums") ?: JSONArray()
+        val albums = (0 until al.length()).mapNotNull { i ->
+            al.optJSONObject(i)?.let { a ->
+                YandexAlbum(a.opt("id").toString(), a.optString("title"), a.optInt("year"), cover(a, "coverUri"), a.optInt("trackCount"))
+            }
+        }
+        // more tracks than the ~10 popular ones
+        val more = runCatching {
+            val t = JSONObject(http("GET", "$API/artists/$id/tracks?page=0&page-size=60")).getJSONObject("result").optJSONArray("tracks") ?: JSONArray()
+            (0 until t.length()).mapNotNull { t.optJSONObject(it)?.let { x -> parseTrack(x, 0) } }
+        }.getOrDefault(emptyList())
+        return Triple(artist, (tracks + more).distinctBy { it.id }, albums)
+    }
+
+    fun albumTracks(id: String): List<YandexTrack> {
+        val r = JSONObject(http("GET", "$API/albums/$id/with-tracks")).getJSONObject("result")
+        val volumes = r.optJSONArray("volumes") ?: return emptyList()
+        val out = mutableListOf<YandexTrack>()
+        for (v in 0 until volumes.length()) {
+            val vol = volumes.optJSONArray(v) ?: continue
+            for (i in 0 until vol.length()) vol.optJSONObject(i)?.let { parseTrack(it, 0) }?.let { out += it }
+        }
+        return out
     }
 
     // ---------- catalogue search ----------

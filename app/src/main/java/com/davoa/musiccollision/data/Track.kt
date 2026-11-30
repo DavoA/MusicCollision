@@ -20,6 +20,8 @@ data class Track(
     val remoteId: String = fileId.toString(),
     /** Yandex album id (needed to like a track). */
     val albumId: String? = null,
+    /** Yandex artist id (opens the artist page directly). */
+    val artistId: String? = null,
 ) {
     val key: String get() = "${source.name}:$remoteId"
 

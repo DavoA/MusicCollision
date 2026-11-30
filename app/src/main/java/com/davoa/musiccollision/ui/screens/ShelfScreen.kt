@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.StarBorder
@@ -137,6 +138,9 @@ fun ShelfScreen(
     waveLoading: Boolean = false,
     likedKeys: Set<String> = emptySet(),
     onToggleLike: (Track) -> Unit = {},
+    sort: com.davoa.musiccollision.SortMode = com.davoa.musiccollision.SortMode.DATE,
+    onSort: (com.davoa.musiccollision.SortMode) -> Unit = {},
+    onArtist: (Track) -> Unit = {},
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val gridState = rememberLazyGridState()
@@ -193,6 +197,7 @@ fun ShelfScreen(
                             leadingIcon = Icons.Rounded.Search,
                         )
                         FilterRow(sourceFilter, onSourceFilter, hasYandex, totalCount, favorites.size)
+                        com.davoa.musiccollision.ui.features.SortButton(sort, onSort, Juke.Cream, Juke.NeonCyan, Juke.Night.copy(alpha = 0.7f))
                         AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
@@ -246,6 +251,7 @@ fun ShelfScreen(
             onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
             isLiked = track.key in likedKeys,
             onToggleLike = { onToggleLike(track); actionsFor = null },
+            onArtist = { onArtist(track); actionsFor = null },
         )
     }
 }
@@ -276,6 +282,7 @@ private fun TrackActionsSheet(
     onToggleFavorite: () -> Unit,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
+    onArtist: () -> Unit = {},
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Juke.NightPanel, contentColor = Juke.Cream) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -293,6 +300,7 @@ private fun TrackActionsSheet(
             }
             Spacer(Modifier.height(16.dp))
             ActionRow(Icons.Rounded.PlayArrow, "Играть сейчас", onPlay)
+            if (track.performer.isNotBlank()) ActionRow(Icons.Rounded.Person, "Исполнитель: ${track.performer.split(",").first().trim()}", onArtist)
             @Suppress("DEPRECATION")
             ActionRow(Icons.Rounded.PlaylistPlay, "Играть следующей", onPlayNext)
             @Suppress("DEPRECATION")

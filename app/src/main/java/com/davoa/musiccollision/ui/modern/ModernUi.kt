@@ -88,6 +88,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
@@ -360,6 +361,9 @@ fun ModernShelf(
     waveLoading: Boolean = false,
     likedKeys: Set<String> = emptySet(),
     onToggleLike: (Track) -> Unit = {},
+    sort: com.davoa.musiccollision.SortMode = com.davoa.musiccollision.SortMode.DATE,
+    onSort: (com.davoa.musiccollision.SortMode) -> Unit = {},
+    onArtist: (Track) -> Unit = {},
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val headerColor = rememberAccentOf(playback.track?.let { covers[it.key] })
@@ -423,7 +427,12 @@ fun ModernShelf(
                         }
                     }
                 }
-                if (query.isBlank() && tracks.size > 4) {
+                item(key = "sort") {
+                    Row(Modifier.padding(horizontal = 16.dp)) {
+                        com.davoa.musiccollision.ui.features.SortButton(sort, onSort, Modern.Text, Modern.Accent, Modern.SurfaceHigh)
+                    }
+                }
+                if (query.isBlank() && tracks.size > 4 && sort == com.davoa.musiccollision.SortMode.DATE) {
                     item(key = "recentTitle") {
                         Text("Недавно добавленные", style = MaterialTheme.typography.headlineSmall, color = Modern.Text, modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 10.dp))
                     }
@@ -488,6 +497,7 @@ fun ModernShelf(
             onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
             isLiked = track.key in likedKeys,
             onToggleLike = { onToggleLike(track); actionsFor = null },
+            onArtist = { onArtist(track); actionsFor = null },
         )
     }
 }
@@ -724,6 +734,7 @@ private fun ModernActionsSheet(
     onToggleFavorite: () -> Unit,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
+    onArtist: () -> Unit = {},
 ) {
     ModernSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -738,6 +749,7 @@ private fun ModernActionsSheet(
         Box(Modifier.fillMaxWidth().height(1.dp).background(Modern.Divider))
         Spacer(Modifier.height(4.dp))
         SheetRow(Icons.Rounded.PlayArrow, "Слушать", onClick = onPlay)
+        if (track.performer.isNotBlank()) SheetRow(Icons.Rounded.Person, "Исполнитель: ${track.performer.split(",").first().trim()}", onClick = onArtist)
         @Suppress("DEPRECATION")
         SheetRow(Icons.Rounded.PlaylistPlay, "Играть следующим", onClick = onPlayNext)
         @Suppress("DEPRECATION")
@@ -793,6 +805,7 @@ fun ModernNowPlaying(
     onFlip: () -> Unit = {},
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
+    onArtist: (Track) -> Unit = {},
 ) {
     val accent = rememberAccentOf(coverPath)
     var sheet by remember { mutableStateOf<ModernSheetKind?>(null) }
@@ -897,7 +910,14 @@ fun ModernNowPlaying(
                                 SourceEmblem(track.source, 15.dp)
                                 Spacer(Modifier.width(6.dp))
                             }
-                            Text(track?.performer.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Modern.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                track?.performer.orEmpty(),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Modern.TextDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.pressable({ track?.let(onArtist) }),
+                            )
                         }
                     }
                 }

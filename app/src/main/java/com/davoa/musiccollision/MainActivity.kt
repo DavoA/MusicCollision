@@ -31,6 +31,7 @@ import com.davoa.musiccollision.ui.components.NeonSign
 import com.davoa.musiccollision.ui.components.glow
 import com.davoa.musiccollision.ui.features.EqualizerSheet
 import com.davoa.musiccollision.ui.features.SearchScreen
+import com.davoa.musiccollision.ui.features.ArtistOverlay
 import com.davoa.musiccollision.ui.features.BackupSection
 import com.davoa.musiccollision.ui.features.FeatureStyle
 import com.davoa.musiccollision.ui.features.LyricsSheet
@@ -197,6 +198,16 @@ private fun LibraryRoute(vm: MainViewModel) {
     val side by vm.side.collectAsStateWithLifecycle()
     val likedKeys by vm.likedKeys.collectAsStateWithLifecycle()
     val searchState by vm.search.collectAsStateWithLifecycle()
+    val artistState by vm.artist.collectAsStateWithLifecycle()
+    val sort by vm.sort.collectAsStateWithLifecycle()
+    val openArtist: (com.davoa.musiccollision.data.Track) -> Unit = { t -> vm.openArtist(t.performer, t.artistId) }
+    val artistOverlay: @Composable () -> Unit = {
+        ArtistOverlay(
+            state = artistState, style = fStyle, covers = covers, playback = playback, favorites = favorites, likedKeys = likedKeys,
+            onClose = vm::closeArtist, onPlay = vm::playList, onAlbum = vm::openAlbum, onCloseAlbum = vm::closeAlbum,
+            onFavorite = vm::toggleFavorite, onLike = vm::toggleYandexLike,
+        )
+    }
     val searchScreen: @Composable (@Composable () -> Unit) -> Unit = { header ->
         SearchScreen(
             state = searchState, style = fStyle, covers = covers, playback = playback,
@@ -251,6 +262,9 @@ private fun LibraryRoute(vm: MainViewModel) {
                     waveLoading = waveLoading,
                     likedKeys = likedKeys,
                     onToggleLike = vm::toggleYandexLike,
+                    sort = sort,
+                    onSort = vm::setSort,
+                    onArtist = openArtist,
                 )
                 Tab.NOW -> ModernNowPlaying(
                     playback = playback,
@@ -277,6 +291,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                     spectrum = liveSpectrum,
                     isLiked = currentLiked,
                     onToggleLike = { playback.track?.let(vm::toggleYandexLike) },
+                    onArtist = openArtist,
                     side = side,
                     onFlip = vm::flipCassette,
                 )
@@ -310,6 +325,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                 )
             }
         }
+        artistOverlay()
         return
     }
 
@@ -347,6 +363,9 @@ private fun LibraryRoute(vm: MainViewModel) {
                 waveLoading = waveLoading,
                 likedKeys = likedKeys,
                 onToggleLike = vm::toggleYandexLike,
+                sort = sort,
+                onSort = vm::setSort,
+                onArtist = openArtist,
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -373,6 +392,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                 spectrum = liveSpectrum,
                 isLiked = currentLiked,
                 onToggleLike = { playback.track?.let(vm::toggleYandexLike) },
+                onArtist = openArtist,
             )
             Tab.SEARCH -> searchScreen {
                 NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
@@ -406,6 +426,7 @@ private fun LibraryRoute(vm: MainViewModel) {
             )
         }
     }
+    artistOverlay()
 }
 
 @Composable

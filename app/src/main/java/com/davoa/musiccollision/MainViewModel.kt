@@ -79,6 +79,19 @@ data class SearchUi(
     val message: String? = null,
 )
 
+data class ArtistUi(
+    val name: String,
+    val loading: Boolean = false,
+    val artist: com.davoa.musiccollision.yandex.YandexArtist? = null,
+    val popular: List<Track> = emptyList(),
+    val albums: List<com.davoa.musiccollision.yandex.YandexAlbum> = emptyList(),
+    val mine: List<Track> = emptyList(),
+    val album: com.davoa.musiccollision.yandex.YandexAlbum? = null,
+    val albumTracks: List<Track> = emptyList(),
+    val albumLoading: Boolean = false,
+    val message: String? = null,
+)
+
 data class AccountUi(val name: String, val phone: String)
 
 enum class AppTheme(val title: String) {
@@ -88,6 +101,8 @@ enum class AppTheme(val title: String) {
     CASSETTE("Кассета 80-х"),
     LIGHT("Светлая"),
 }
+
+enum class SortMode(val title: String) { DATE("По дате"), TITLE("По названию"), ARTIST("По исполнителю"), DURATION("По длительности") }
 
 enum class SourceFilter { ALL, FAVORITES, TELEGRAM, YANDEX }
 
@@ -166,7 +181,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val sleepTimer = _sleepTimer.asStateFlow()
     private var sleepJob: Job? = null
 
-    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter, _favorites) { list, q, filter, _ ->
+    private val _sort = MutableStateFlow(runCatching { SortMode.valueOf(settings.sortMode) }.getOrDefault(SortMode.DATE))
+    val sort = _sort.asStateFlow()
+    fun setSort(mode: SortMode) {
+        _sort.value = mode
+        settings.sortMode = mode.name
+    }
+
+    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter, _favorites, _sort) { list, q, filter, _, sort ->
         val needle = q.trim()
         list.filter {
             when (filter) {
@@ -177,8 +199,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.filter {
             needle.isEmpty() || it.title.contains(needle, ignoreCase = true) || it.performer.contains(needle, ignoreCase = true)
-        }
+        }.let { l -> sortTracks(l, sort) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun sortTracks(list: List<Track>, mode: SortMode): List<Track> = when (mode) {
+        SortMode.DATE -> list
+        SortMode.TITLE -> list.sortedBy { it.title.lowercase() }
+        SortMode.ARTIST -> list.sortedWith(compareBy<Track>({ it.performer.isBlank() }, { it.performer.lowercase() }, { it.title.lowercase() }))
+        SortMode.DURATION -> list.sortedByDescending { it.durationSec }
+    }
+
 
     private val _loadingLibrary = MutableStateFlow(false)
     val loadingLibrary = _loadingLibrary.asStateFlow()
@@ -542,6 +572,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         localPath = null,
                         date = it.likedAt,
                         remoteId = it.id,
+                        albumId = it.albumId,
+                        artistId = it.artistId,
                     )
                 }
                 _covers.update { map -> map + liked.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
@@ -825,7 +857,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         messageId = 0, chatId = 0, fileId = 0,
         title = t.title, performer = t.artists,
         durationSec = (t.durationMs / 1000).toInt(), sizeBytes = 0, coverFileId = null, localPath = null,
-        date = t.likedAt, remoteId = t.id, albumId = t.albumId,
+        date = t.likedAt, remoteId = t.id, albumId = t.albumId, artistId = t.artistId,
     )
 
     fun startWave() {
@@ -1015,6 +1047,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _search.update { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
             }
         }
+    }
+
+    // ---------- artist page ----------
+
+    private val _artist = MutableStateFlow<ArtistUi?>(null)
+    val artist = _artist.asStateFlow()
+
+    /** Opens the artist page: the full catalogue from Yandex + what you have on the shelf. */
+    fun openArtist(name: String, artistId: String? = null) {
+        val clean = name.split(",", "&", " feat. ", " ft. ").first().trim()
+        if (clean.isBlank()) return
+        val mine = _tracks.value.filter { t ->
+            t.performer.split(",", "&", " feat. ", " ft. ").any { it.trim().equals(clean, ignoreCase = true) }
+        }
+        _artist.value = ArtistUi(name = clean, loading = settings.yandexToken != null, mine = mine)
+        if (settings.yandexToken == null) {
+            _artist.update { it?.copy(message = "Войди в Яндекс, чтобы увидеть все песни и альбомы исполнителя") }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val (info, popular, albums) = withContext(Dispatchers.IO) {
+                    val id = artistId ?: yandex.findArtist(clean)?.id ?: throw IllegalStateException("Исполнитель не найден в Яндекс Музыке")
+                    yandex.artistInfo(id)
+                }
+                val tracks = popular.map { waveToTrack(it) }
+                tracks.forEach { extraTracks[it.key] = it }
+                _covers.update { m -> m + popular.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
+                _artist.update { it?.copy(loading = false, artist = info, popular = tracks, albums = albums) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _artist.update { it?.copy(loading = false, message = e.message ?: "Не удалось загрузить") }
+            }
+        }
+    }
+
+    fun closeArtist() {
+        _artist.value = null
+    }
+
+    fun openAlbum(album: com.davoa.musiccollision.yandex.YandexAlbum) {
+        _artist.update { it?.copy(album = album, albumTracks = emptyList(), albumLoading = true) }
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { runCatching { yandex.albumTracks(album.id) }.getOrDefault(emptyList()) }
+            val tracks = list.map { waveToTrack(it) }
+            tracks.forEach { extraTracks[it.key] = it }
+            _covers.update { m -> m + list.mapNotNull { t -> (t.coverUrl ?: album.coverUrl)?.let { "YANDEX:${t.id}" to it } } }
+            _artist.update { it?.copy(albumTracks = tracks, albumLoading = false) }
+        }
+    }
+
+    fun closeAlbum() {
+        _artist.update { it?.copy(album = null, albumTracks = emptyList()) }
+    }
+
+    /** Play any list (artist page, album) starting from [index]. */
+    fun playList(list: List<Track>, index: Int) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        list.forEach { if (it.source == com.davoa.musiccollision.data.TrackSource.YANDEX) extraTracks[it.key] = it }
+        _waveActive.value = false
+        restored = true
+        c.setMediaItems(list.map { MediaItems.fromTrack(it, _covers.value[it.key]) }, index.coerceIn(0, list.size - 1), 0L)
+        c.prepare()
+        c.play()
+        syncFromPlayer(c)
     }
 
     // ---------- cassette side A / side B ----------

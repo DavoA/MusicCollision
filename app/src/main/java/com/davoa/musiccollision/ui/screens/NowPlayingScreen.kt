@@ -146,6 +146,7 @@ fun NowPlayingScreen(
     spectrum: FloatArray? = null,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
+    onArtist: (com.davoa.musiccollision.data.Track) -> Unit = {},
 ) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -266,6 +267,7 @@ fun NowPlayingScreen(
                             color = Juke.Cherry,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.pressable({ track?.let(onArtist) }),
                         )
                     }
                 }

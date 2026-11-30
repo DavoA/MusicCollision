@@ -69,6 +69,10 @@ class AppSettings(context: Context) {
         get() = prefs.getString("search_bot", "DeezLoadApp") ?: "DeezLoadApp"
         set(v) = prefs.edit().putString("search_bot", v).apply()
 
+    var sortMode: String
+        get() = prefs.getString("sort", "DATE") ?: "DATE"
+        set(v) = prefs.edit().putString("sort", v).apply()
+
     // ---- resume ----
     var resumeKeys: List<String>
         get() = prefs.getString("resume_keys", "")!!.split("\n").filter { it.isNotBlank() }
