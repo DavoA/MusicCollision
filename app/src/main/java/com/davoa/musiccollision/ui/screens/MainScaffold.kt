@@ -62,6 +62,7 @@ import com.davoa.musiccollision.ui.theme.Juke
 
 enum class Tab(val title: String, val icon: PlayerIcon) {
     SHELF("Пластинки", PlayerIcon.SHELF),
+    SEARCH("Поиск", PlayerIcon.SEARCH),
     NOW("Играет", PlayerIcon.RECORD),
     STATS("Итоги", PlayerIcon.STATS),
     SETTINGS("Настройки", PlayerIcon.SETTINGS),

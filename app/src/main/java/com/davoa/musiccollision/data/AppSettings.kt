@@ -64,6 +64,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("cassette_notif", false)
         set(v) = prefs.edit().putBoolean("cassette_notif", v).apply()
 
+    /** Inline bot used for Telegram search. */
+    var searchBot: String
+        get() = prefs.getString("search_bot", "DeezLoadApp") ?: "DeezLoadApp"
+        set(v) = prefs.edit().putString("search_bot", v).apply()
+
     // ---- resume ----
     var resumeKeys: List<String>
         get() = prefs.getString("resume_keys", "")!!.split("\n").filter { it.isNotBlank() }

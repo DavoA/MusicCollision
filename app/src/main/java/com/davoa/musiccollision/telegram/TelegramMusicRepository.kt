@@ -60,6 +60,87 @@ class TelegramMusicRepository(private val tg: TelegramClient) {
         return file.local.path
     }
 
+    // ---------- inline bot search (e.g. @DeezLoadApp) ----------
+
+    data class InlineHit(
+        val track: Track,
+        val playable: Boolean,
+        val subtitle: String,
+        val queryId: Long,
+        val resultId: String,
+        val botChatId: Long,
+        val thumbFileId: Int?,
+    )
+
+    /** Same as typing "@bot query" in Telegram. Audio results play directly, others are sent to the bot. */
+    suspend fun inlineSearch(botUsername: String, query: String): List<InlineHit> {
+        val clean = botUsername.trim().removePrefix("@")
+        val chat = tg.send(TdApi.SearchPublicChat().apply { username = clean })
+        val botId = (chat.type as? TdApi.ChatTypePrivate)?.userId ?: throw IllegalStateException("@$clean — это не бот")
+        val res = tg.send(TdApi.GetInlineQueryResults().apply {
+            botUserId = botId
+            chatId = chat.id
+            userLocation = null
+            this.query = query
+            offset = ""
+        })
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        return res.results.mapNotNull { r ->
+            when (r) {
+                is TdApi.InlineQueryResultAudio -> {
+                    val a = r.audio
+                    InlineHit(
+                        Track(
+                            source = TrackSource.TELEGRAM, messageId = 0, chatId = chat.id, fileId = a.audio.id,
+                            title = a.title.ifBlank { a.fileName.substringBeforeLast('.') }.ifBlank { "Без названия" },
+                            performer = a.performer.orEmpty(), durationSec = a.duration, sizeBytes = a.audio.size,
+                            coverFileId = a.albumCoverThumbnail?.file?.id, localPath = null, date = now,
+                        ),
+                        playable = true, subtitle = a.performer.orEmpty(), queryId = res.inlineQueryId, resultId = r.id,
+                        botChatId = chat.id, thumbFileId = a.albumCoverThumbnail?.file?.id,
+                    )
+                }
+                is TdApi.InlineQueryResultDocument -> {
+                    val d = r.document
+                    val ext = d.fileName.substringAfterLast('.', "").lowercase()
+                    if (!(d.mimeType.orEmpty().startsWith("audio/") || ext in AUDIO_EXTENSIONS)) return@mapNotNull null
+                    InlineHit(
+                        Track(
+                            source = TrackSource.TELEGRAM, messageId = 0, chatId = chat.id, fileId = d.document.id,
+                            title = r.title.ifBlank { d.fileName.substringBeforeLast('.') }, performer = r.description.orEmpty(),
+                            durationSec = 0, sizeBytes = d.document.size, coverFileId = d.thumbnail?.file?.id, localPath = null, date = now,
+                        ),
+                        playable = true, subtitle = r.description.orEmpty(), queryId = res.inlineQueryId, resultId = r.id,
+                        botChatId = chat.id, thumbFileId = d.thumbnail?.file?.id,
+                    )
+                }
+                is TdApi.InlineQueryResultArticle -> InlineHit(
+                    Track(
+                        source = TrackSource.TELEGRAM, messageId = 0, chatId = chat.id, fileId = 0,
+                        title = r.title, performer = r.description.orEmpty(), durationSec = 0, sizeBytes = 0,
+                        coverFileId = r.thumbnail?.file?.id, localPath = null, date = now, remoteId = "inline:" + r.id,
+                    ),
+                    playable = false, subtitle = r.description.orEmpty(), queryId = res.inlineQueryId, resultId = r.id,
+                    botChatId = chat.id, thumbFileId = r.thumbnail?.file?.id,
+                )
+                else -> null
+            }
+        }
+    }
+
+    /** Sends the chosen inline result into the chat with the bot (it then shows up in the library). */
+    suspend fun sendInline(hit: InlineHit) {
+        tg.send(TdApi.SendInlineQueryResultMessage().apply {
+            chatId = hit.botChatId
+            topicId = null
+            replyTo = null
+            options = null
+            queryId = hit.queryId
+            resultId = hit.resultId
+            hideViaBot = false
+        })
+    }
+
     /** Starts downloading in the background without waiting (used to preload upcoming tracks). */
     fun prefetch(fileId: Int, priority: Int = 8) {
         tg.sendAsync(TdApi.DownloadFile().apply {

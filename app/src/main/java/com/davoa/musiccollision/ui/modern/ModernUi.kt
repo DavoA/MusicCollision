@@ -314,6 +314,7 @@ private fun ModernBottomBar(tab: Tab, onTab: (Tab) -> Unit) {
     ) {
         listOf(
             Triple(Tab.SHELF, Icons.Rounded.Home, "Музыка"),
+            Triple(Tab.SEARCH, Icons.Rounded.Search, "Поиск"),
             Triple(Tab.NOW, Icons.Rounded.LibraryMusic, "Играет"),
             Triple(Tab.STATS, Icons.Rounded.Insights, "Итоги"),
             Triple(Tab.SETTINGS, Icons.Rounded.Settings, "Настройки"),

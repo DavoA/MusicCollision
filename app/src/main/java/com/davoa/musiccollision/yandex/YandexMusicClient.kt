@@ -141,6 +141,15 @@ class YandexMusicClient(private val token: () -> String?) {
         )
     }
 
+    // ---------- catalogue search ----------
+
+    fun search(text: String): List<YandexTrack> {
+        val url = "$API/search?text=${enc(text)}&type=track&page=0&nocorrect=false"
+        val result = JSONObject(http("GET", url)).optJSONObject("result") ?: return emptyList()
+        val arr = result.optJSONObject("tracks")?.optJSONArray("results") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { parseTrack(it, 0) } }
+    }
+
     // ---------- My Wave (rotor) ----------
 
     /** Next batch of "Моя волна". [afterTrackId] = the track that just played (continues the flow). */

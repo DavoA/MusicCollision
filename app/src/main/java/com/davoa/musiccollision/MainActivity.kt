@@ -30,6 +30,7 @@ import com.davoa.musiccollision.ui.components.NeonHeading
 import com.davoa.musiccollision.ui.components.NeonSign
 import com.davoa.musiccollision.ui.components.glow
 import com.davoa.musiccollision.ui.features.EqualizerSheet
+import com.davoa.musiccollision.ui.features.SearchScreen
 import com.davoa.musiccollision.ui.features.BackupSection
 import com.davoa.musiccollision.ui.features.FeatureStyle
 import com.davoa.musiccollision.ui.features.LyricsSheet
@@ -195,6 +196,17 @@ private fun LibraryRoute(vm: MainViewModel) {
     val waveLoading by vm.waveLoading.collectAsStateWithLifecycle()
     val side by vm.side.collectAsStateWithLifecycle()
     val likedKeys by vm.likedKeys.collectAsStateWithLifecycle()
+    val searchState by vm.search.collectAsStateWithLifecycle()
+    val searchScreen: @Composable (@Composable () -> Unit) -> Unit = { header ->
+        SearchScreen(
+            state = searchState, style = fStyle, covers = covers, playback = playback,
+            favorites = favorites, likedKeys = likedKeys, hasYandex = yandex.connected,
+            onQuery = vm::setSearchQuery, onSubmit = { vm.runSearch() }, onSource = vm::setSearchSource, onBot = vm::setSearchBot,
+            onPlay = vm::playHit, onSave = vm::saveHitToBot,
+            onToggleFavorite = { vm.toggleFavorite(it.track) }, onToggleLike = { vm.toggleYandexLike(it.track) },
+            header = header,
+        )
+    }
     val currentLiked = playback.track?.let { it.key in likedKeys } == true
     val sound: @Composable () -> Unit = {
         SoundSettings(
@@ -268,6 +280,9 @@ private fun LibraryRoute(vm: MainViewModel) {
                     side = side,
                     onFlip = vm::flipCassette,
                 )
+                Tab.SEARCH -> searchScreen {
+                    Text("Поиск", style = MaterialTheme.typography.displaySmall, color = Modern.Text, modifier = Modifier.padding(top = 20.dp))
+                }
                 Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
                     Text("Итоги", style = MaterialTheme.typography.displaySmall, color = Modern.Text, modifier = Modifier.padding(top = 20.dp))
                 }
@@ -359,6 +374,10 @@ private fun LibraryRoute(vm: MainViewModel) {
                 isLiked = currentLiked,
                 onToggleLike = { playback.track?.let(vm::toggleYandexLike) },
             )
+            Tab.SEARCH -> searchScreen {
+                NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
+                NeonHeading("Поиск", color = Juke.NeonCyan, size = 30.sp)
+            }
             Tab.STATS -> StatsScreen(stats, statsPeriod, vm::loadStats, vm::clearHistory, fStyle) {
                 NeonSign(Modifier.padding(top = 10.dp), fontSize = 24.sp, subtitle = null)
                 NeonHeading("Итоги", color = Juke.NeonCyan, size = 30.sp)

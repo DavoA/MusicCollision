@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -63,6 +65,19 @@ sealed interface LyricsUi {
     data class NotFound(val key: String) : LyricsUi
     data class Ready(val key: String, val lyrics: com.davoa.musiccollision.data.Lyrics) : LyricsUi
 }
+
+enum class SearchSource(val title: String) { YANDEX("Яндекс Музыка"), TELEGRAM("Telegram-бот") }
+
+data class SearchHit(val track: Track, val playable: Boolean, val subtitle: String = track.performer)
+
+data class SearchUi(
+    val source: SearchSource = SearchSource.YANDEX,
+    val query: String = "",
+    val bot: String = "DeezLoadApp",
+    val loading: Boolean = false,
+    val results: List<SearchHit> = emptyList(),
+    val message: String? = null,
+)
 
 data class AccountUi(val name: String, val phone: String)
 
@@ -868,6 +883,136 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } finally {
                     waveFetching = false
                 }
+            }
+        }
+    }
+
+    // ---------- search: Yandex catalogue + Telegram inline bot ----------
+
+    private val _search = MutableStateFlow(SearchUi(bot = settings.searchBot))
+    val search = _search.asStateFlow()
+    private var searchJob: Job? = null
+    private var hits: List<com.davoa.musiccollision.telegram.TelegramMusicRepository.InlineHit> = emptyList()
+
+    fun setSearchSource(source: SearchSource) {
+        _search.update { it.copy(source = source, results = emptyList(), message = null) }
+        if (_search.value.query.isNotBlank()) runSearch(debounce = false)
+    }
+
+    fun setSearchBot(bot: String) {
+        settings.searchBot = bot.trim().removePrefix("@")
+        _search.update { it.copy(bot = settings.searchBot) }
+    }
+
+    fun setSearchQuery(q: String) {
+        _search.update { it.copy(query = q) }
+        runSearch(debounce = true)
+    }
+
+    fun runSearch(debounce: Boolean = false) {
+        searchJob?.cancel()
+        val q = _search.value.query.trim()
+        if (q.length < 2) {
+            _search.update { it.copy(results = emptyList(), loading = false, message = null) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            if (debounce) delay(600)
+            _search.update { it.copy(loading = true, message = null) }
+            try {
+                val st = _search.value
+                val results: List<SearchHit> = when (st.source) {
+                    SearchSource.YANDEX -> {
+                        if (settings.yandexToken == null) throw IllegalStateException("Войди в Яндекс в настройках")
+                        val list = withContext(Dispatchers.IO) { yandex.search(q) }
+                        _covers.update { m -> m + list.mapNotNull { t -> t.coverUrl?.let { "YANDEX:${t.id}" to it } } }
+                        list.map { SearchHit(waveToTrack(it), playable = true) }
+                    }
+                    SearchSource.TELEGRAM -> {
+                        val found = repo.inlineSearch(st.bot, q)
+                        hits = found
+                        loadHitCovers(found)
+                        found.map { SearchHit(it.track, it.playable, it.subtitle) }
+                    }
+                }
+                results.forEach { if (it.playable) extraTracks[it.track.key] = it.track }
+                _search.update {
+                    it.copy(loading = false, results = results, message = if (results.isEmpty()) "Ничего не нашлось" else null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _search.update { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
+            }
+        }
+    }
+
+    private fun loadHitCovers(found: List<com.davoa.musiccollision.telegram.TelegramMusicRepository.InlineHit>) {
+        viewModelScope.launch {
+            for (h in found.take(25)) {
+                val id = h.thumbFileId ?: continue
+                if (_covers.value.containsKey(h.track.key)) continue
+                runCatching { repo.download(id, priority = 1) }.getOrNull()?.let { path -> _covers.update { it + (h.track.key to path) } }
+            }
+        }
+    }
+
+    /** Play a search result; playable neighbours become the queue. */
+    fun playHit(hit: SearchHit) {
+        if (!hit.playable) {
+            requestFromBot(hit)
+            return
+        }
+        val c = controller ?: return
+        val list = _search.value.results.filter { it.playable }.map { it.track }
+        val index = list.indexOfFirst { it.key == hit.track.key }.coerceAtLeast(0)
+        _waveActive.value = false
+        restored = true
+        c.setMediaItems(list.map { MediaItems.fromTrack(it, _covers.value[it.key]) }, index, 0L)
+        c.prepare()
+        c.play()
+        syncFromPlayer(c)
+    }
+
+    /** Telegram result → send it into the chat with the bot so it's saved in the library. */
+    fun saveHitToBot(hit: SearchHit) {
+        val inline = hits.firstOrNull { it.track.key == hit.track.key } ?: return
+        viewModelScope.launch {
+            runCatching { repo.sendInline(inline) }
+                .onSuccess { _error.value = "Отправлено в чат с @${_search.value.bot}" }
+                .onFailure { _error.value = TelegramClient.humanize(it.message) }
+        }
+    }
+
+    /** Non-audio result: send it to the bot and play the audio the bot replies with. */
+    private fun requestFromBot(hit: SearchHit) {
+        val inline = hits.firstOrNull { it.track.key == hit.track.key } ?: return
+        viewModelScope.launch {
+            _search.update { it.copy(loading = true, message = "Просим бота прислать трек…") }
+            try {
+                repo.sendInline(inline)
+                val track = kotlinx.coroutines.withTimeoutOrNull(90_000) {
+                    tg.updates
+                        .mapNotNull { u ->
+                            (u as? TdApi.UpdateNewMessage)?.message
+                                ?.takeIf { it.chatId == inline.botChatId && !it.isOutgoing }
+                                ?.toTrack()
+                        }
+                        .first()
+                }
+                if (track == null) {
+                    _search.update { it.copy(loading = false, message = "Бот не прислал аудио") }
+                    return@launch
+                }
+                extraTracks[track.key] = track
+                _search.update { it.copy(loading = false, message = null) }
+                val c = controller ?: return@launch
+                c.setMediaItem(MediaItems.fromTrack(track, null))
+                c.prepare()
+                c.play()
+                syncFromPlayer(c)
+            } catch (e: Exception) {
+                _search.update { it.copy(loading = false, message = TelegramClient.humanize(e.message)) }
             }
         }
     }
