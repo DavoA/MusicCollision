@@ -273,10 +273,11 @@ fun JukeboxDeck(
         Canvas(Modifier.fillMaxSize()) { drawDeckWindow(neon) }
         // the record lives inside the glass, so it is clipped by the arch while flying
         val recordSide = w * 0.66f
+        val recordTop = maxHeight * 0.18f
         Box(Modifier.fillMaxSize().clip(ArchShape)) {
             Canvas(
                 Modifier
-                    .offset(x = (w - recordSide) / 2, y = maxHeight * 0.18f)
+                    .offset(x = (w - recordSide) / 2, y = recordTop)
                     .size(recordSide)
                     .graphicsLayer {
                         val f = (abs(swipe.value) / widthPx).coerceIn(0f, 1f)

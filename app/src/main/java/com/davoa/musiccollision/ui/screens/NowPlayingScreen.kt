@@ -40,6 +40,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -474,7 +475,7 @@ private fun NeonSeekBar(progress: Float, color: Color, onDrag: (Float?) -> Unit,
                 detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) }
             }
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                detectHorizontalDragGestures(
                     onDragStart = {
                         drag = (it.x / size.width).coerceIn(0f, 1f)
                         dragCb(drag)
