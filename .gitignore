@@ -10,3 +10,4 @@ captures/
 app/src/main/java/org/drinkless/
 app/src/main/jniLibs/
 tdlib-out/
+app/src/main/res/font/

@@ -18,6 +18,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,7 +28,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.woodPlanks
 import com.davoa.musiccollision.ui.screens.CodeScreen
 import com.davoa.musiccollision.ui.screens.KeysScreen
-import com.davoa.musiccollision.ui.screens.LibraryScreen
+import com.davoa.musiccollision.ui.screens.MainScaffold
+import com.davoa.musiccollision.ui.screens.NowPlayingScreen
+import com.davoa.musiccollision.ui.screens.SettingsScreen
+import com.davoa.musiccollision.ui.screens.ShelfScreen
+import com.davoa.musiccollision.ui.screens.Tab
 import com.davoa.musiccollision.ui.screens.LoadingScreen
 import com.davoa.musiccollision.ui.screens.MessageScreen
 import com.davoa.musiccollision.ui.screens.PasswordScreen
@@ -90,29 +97,69 @@ private fun AppRoot(vm: MainViewModel) {
 
 @Composable
 private fun LibraryRoute(vm: MainViewModel) {
+    var tab by rememberSaveable { mutableStateOf(Tab.SHELF) }
     val botUsername by vm.botUsername.collectAsStateWithLifecycle()
-    val tracks by vm.tracks.collectAsStateWithLifecycle()
+    val allTracks by vm.tracks.collectAsStateWithLifecycle()
+    val visible by vm.visibleTracks.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
     val loading by vm.loadingLibrary.collectAsStateWithLifecycle()
-    val downloadingKey by vm.downloadingKey.collectAsStateWithLifecycle()
     val playback by vm.playback.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    val cacheSize by vm.cacheSize.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val currentCover = playback.track?.let { covers[it.key] }
 
-    LibraryScreen(
-        botUsername = botUsername,
-        onBotUsernameChange = vm::setBotUsername,
-        onLoad = vm::loadLibrary,
-        loading = loading,
-        tracks = tracks,
-        covers = covers,
-        downloadingKey = downloadingKey,
+    MainScaffold(
+        tab = tab,
+        onTab = { tab = it },
         playback = playback,
-        onPlay = vm::play,
+        coverPath = currentCover,
         onToggle = vm::togglePlay,
         onNext = vm::next,
-        onPrevious = vm::previous,
-        onSeek = vm::seekTo,
-        onLogOut = vm::logOut,
-    )
+    ) { current ->
+        when (current) {
+            Tab.SHELF -> ShelfScreen(
+                tracks = visible,
+                totalCount = allTracks.size,
+                query = query,
+                onQueryChange = vm::setQuery,
+                loading = loading,
+                hasBot = botUsername.isNotBlank(),
+                covers = covers,
+                playback = playback,
+                onPlay = vm::play,
+                onOpenSettings = { tab = Tab.SETTINGS },
+            )
+            Tab.NOW -> NowPlayingScreen(
+                playback = playback,
+                coverPath = currentCover,
+                onClose = { tab = Tab.SHELF },
+                onToggle = vm::togglePlay,
+                onNext = vm::next,
+                onPrevious = vm::previous,
+                onSeek = vm::seekTo,
+                onShuffle = vm::toggleShuffle,
+                onRepeat = vm::cycleRepeat,
+                onQueueItem = vm::playQueueEntry,
+                onQueueRemove = vm::removeFromQueue,
+                covers = covers,
+            )
+            Tab.SETTINGS -> SettingsScreen(
+                botUsername = botUsername,
+                onBotUsernameChange = vm::setBotUsername,
+                onReload = { vm.loadLibrary(); tab = Tab.SHELF },
+                loading = loading,
+                account = account,
+                cacheSize = cacheSize,
+                busy = busy,
+                onRefreshCache = vm::refreshCacheSize,
+                onClearCache = vm::clearCache,
+                onResetKeys = vm::resetKeys,
+                onLogOut = vm::logOut,
+            )
+        }
+    }
 }
 
 @Composable

@@ -2,16 +2,16 @@ package com.davoa.musiccollision
 
 import android.app.Application
 import android.content.ComponentName
-import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.davoa.musiccollision.data.Track
+import com.davoa.musiccollision.player.MediaItems
 import com.davoa.musiccollision.player.PlaybackService
 import com.davoa.musiccollision.telegram.TelegramClient
 import com.davoa.musiccollision.telegram.TelegramMusicRepository.Companion.toTrack
@@ -20,20 +20,32 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
-import java.io.File
+
+data class QueueEntry(val index: Int, val track: Track)
+
+enum class RepeatMode { OFF, ALL, ONE }
 
 data class PlaybackUi(
     val track: Track? = null,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    val shuffle: Boolean = false,
+    val repeat: RepeatMode = RepeatMode.OFF,
+    val upNext: List<QueueEntry> = emptyList(),
 )
+
+data class AccountUi(val name: String, val phone: String)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -59,11 +71,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks = _tracks.asStateFlow()
 
+    private val _query = MutableStateFlow("")
+    val query = _query.asStateFlow()
+
+    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query) { list, q ->
+        val needle = q.trim()
+        if (needle.isEmpty()) list
+        else list.filter { it.title.contains(needle, ignoreCase = true) || it.performer.contains(needle, ignoreCase = true) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _loadingLibrary = MutableStateFlow(false)
     val loadingLibrary = _loadingLibrary.asStateFlow()
-
-    private val _downloadingKey = MutableStateFlow<String?>(null)
-    val downloadingKey = _downloadingKey.asStateFlow()
 
     private val _covers = MutableStateFlow<Map<String, String>>(emptyMap())
     val covers = _covers.asStateFlow()
@@ -71,11 +89,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playback = MutableStateFlow(PlaybackUi())
     val playback = _playback.asStateFlow()
 
+    private val _account = MutableStateFlow<AccountUi?>(null)
+    val account = _account.asStateFlow()
+
+    private val _cacheSize = MutableStateFlow<Long?>(null)
+    val cacheSize = _cacheSize.asStateFlow()
+
     private var chatId: Long? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
-    private var playJob: Job? = null
-    private var prefetchJob: Job? = null
     private var coversJob: Job? = null
 
     init {
@@ -87,33 +109,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             tg.authState.collect { state ->
-                if (state is TdApi.AuthorizationStateReady && _tracks.value.isEmpty() && settings.botUsername.isNotBlank()) {
-                    loadLibrary()
+                if (state is TdApi.AuthorizationStateReady) {
+                    loadAccount()
+                    if (_tracks.value.isEmpty() && settings.botUsername.isNotBlank()) loadLibrary()
                 }
             }
         }
-        // New tracks the bot sends while the app is open appear at the top.
         viewModelScope.launch {
             tg.updates.collect { update ->
-                if (update is TdApi.UpdateNewMessage && update.message.chatId == chatId) {
-                    val track = update.message.toTrack() ?: return@collect
-                    _tracks.update { list -> if (list.any { it.key == track.key }) list else listOf(track) + list }
+                when (update) {
+                    // New tracks the bot sends while the app is open appear at the top.
+                    is TdApi.UpdateNewMessage -> if (update.message.chatId == chatId) {
+                        val track = update.message.toTrack() ?: return@collect
+                        _tracks.update { list -> if (list.any { it.key == track.key }) list else listOf(track) + list }
+                    }
+                    // Mark tracks as "on the shelf" once fully downloaded.
+                    is TdApi.UpdateFile -> {
+                        val f = update.file
+                        if (f.local.isDownloadingCompleted && _tracks.value.any { it.fileId == f.id && it.localPath == null }) {
+                            _tracks.update { list ->
+                                list.map { if (it.fileId == f.id) it.copy(localPath = f.local.path) else it }
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }
-        // Progress bar ticker
+        // Progress ticker
         viewModelScope.launch {
             while (isActive) {
                 controller?.let { c ->
                     _playback.update {
                         it.copy(
-                            isPlaying = c.isPlaying,
                             positionMs = c.currentPosition.coerceAtLeast(0),
                             durationMs = c.duration.takeIf { d -> d > 0 } ?: 0L,
                         )
                     }
                 }
-                delay(500)
+                delay(250)
             }
         }
     }
@@ -157,6 +191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _tracks.value = emptyList()
         _covers.value = emptyMap()
         _playback.value = PlaybackUi()
+        _account.value = null
         chatId = null
         tg.send(TdApi.LogOut())
     }
@@ -180,16 +215,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _error.value = null
     }
 
+    // ---------- account & storage ----------
+
+    private fun loadAccount() {
+        viewModelScope.launch {
+            runCatching { repo.me() }.getOrNull()?.let { u ->
+                _account.value = AccountUi(
+                    name = listOf(u.firstName, u.lastName).filter { !it.isNullOrBlank() }.joinToString(" "),
+                    phone = if (u.phoneNumber.isNullOrBlank()) "" else "+${u.phoneNumber}",
+                )
+            }
+        }
+    }
+
+    fun refreshCacheSize() {
+        viewModelScope.launch {
+            _cacheSize.value = runCatching { repo.cacheSize() }.getOrNull()
+        }
+    }
+
+    fun clearCache() {
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                controller?.stop()
+                repo.clearCache()
+                _tracks.update { list -> list.map { it.copy(localPath = null) } }
+                _covers.value = emptyMap()
+                _cacheSize.value = runCatching { repo.cacheSize() }.getOrNull()
+                loadCovers()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = TelegramClient.humanize(e.message)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
     // ---------- library ----------
 
     fun setBotUsername(value: String) {
         _botUsername.value = value
     }
 
+    fun setQuery(value: String) {
+        _query.value = value
+    }
+
     fun loadLibrary() {
         val username = _botUsername.value.trim()
         if (username.isBlank()) {
-            _error.value = "Введи username бота"
+            _error.value = "Введи username бота в настройках"
             return
         }
         settings.botUsername = username
@@ -200,6 +278,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 chatId = id
                 _tracks.value = repo.loadTracks(id)
                 if (_tracks.value.isEmpty()) _error.value = "В чате с ботом не нашлось музыки"
+                syncCurrentTrack()
                 loadCovers()
             } catch (e: CancellationException) {
                 throw e
@@ -239,44 +318,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val c = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = c
             c.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    _playback.update { it.copy(isPlaying = isPlaying) }
-                }
-
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    val track = _tracks.value.firstOrNull { it.key == mediaItem?.mediaId } ?: return
-                    _playback.update { it.copy(track = track) }
-                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) prefetchNext(track)
+                override fun onEvents(player: Player, events: Player.Events) {
+                    syncFromPlayer(player)
                 }
             })
-            // Restore the state if music was already playing in the background
-            c.currentMediaItem?.mediaId?.let { id ->
-                _playback.update { pb -> pb.copy(track = _tracks.value.firstOrNull { it.key == id } ?: pb.track) }
-            }
+            syncFromPlayer(c)
         }, ContextCompat.getMainExecutor(app))
     }
 
-    fun play(track: Track) {
-        playJob?.cancel()
-        prefetchJob?.cancel()
-        playJob = viewModelScope.launch {
-            _downloadingKey.value = track.key
-            try {
-                val path = ensureLocal(track)
-                val c = controller ?: throw IllegalStateException("Плеер ещё не готов")
-                c.setMediaItem(buildItem(track, path))
-                c.prepare()
-                c.play()
-                _playback.update { it.copy(track = track) }
-                prefetchNext(track)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _error.value = "Не удалось включить трек: ${TelegramClient.humanize(e.message)}"
-            } finally {
-                if (_downloadingKey.value == track.key) _downloadingKey.value = null
+    private fun syncCurrentTrack() {
+        controller?.let { syncFromPlayer(it) }
+    }
+
+    private fun syncFromPlayer(p: Player) {
+        val byKey = _tracks.value.associateBy { it.key }
+        val current = p.currentMediaItem?.mediaId?.let { byKey[it] }
+
+        // Up next, in the order the player will actually play (respects shuffle)
+        val upNext = mutableListOf<QueueEntry>()
+        if (p.mediaItemCount > 0 && p.currentMediaItemIndex != C.INDEX_UNSET) {
+            var index = p.currentMediaItemIndex
+            while (upNext.size < 50) {
+                index = p.currentTimeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+                if (index == C.INDEX_UNSET) break
+                byKey[p.getMediaItemAt(index).mediaId]?.let { upNext += QueueEntry(index, it) }
             }
         }
+
+        _playback.update {
+            it.copy(
+                track = current ?: it.track.takeIf { p.mediaItemCount > 0 },
+                isPlaying = p.isPlaying,
+                isBuffering = p.playbackState == Player.STATE_BUFFERING,
+                shuffle = p.shuffleModeEnabled,
+                repeat = when (p.repeatMode) {
+                    Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+                    Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+                    else -> RepeatMode.OFF
+                },
+                upNext = upNext,
+            )
+        }
+    }
+
+    /** Puts the whole shelf into the player queue and starts from [track]. Streams instantly. */
+    fun play(track: Track) {
+        val c = controller ?: run {
+            _error.value = "Плеер ещё не готов"
+            return
+        }
+        val list = _tracks.value
+        val index = list.indexOfFirst { it.key == track.key }
+        if (index < 0) return
+
+        val samePlaylist = c.mediaItemCount == list.size &&
+            (0 until minOf(list.size, 3)).all { c.getMediaItemAt(it).mediaId == list[it].key } &&
+            c.getMediaItemAt(index).mediaId == track.key
+        if (samePlaylist) {
+            c.seekToDefaultPosition(index)
+        } else {
+            val covers = _covers.value
+            val items: List<MediaItem> = list.map { MediaItems.fromTrack(it, covers[it.key]) }
+            c.setMediaItems(items, index, 0L)
+            c.prepare()
+        }
+        c.play()
+        _playback.update { it.copy(track = track) }
+    }
+
+    fun playQueueEntry(entry: QueueEntry) {
+        controller?.run {
+            seekToDefaultPosition(entry.index)
+            play()
+        }
+    }
+
+    fun removeFromQueue(entry: QueueEntry) {
+        controller?.removeMediaItem(entry.index)
     }
 
     fun togglePlay() {
@@ -289,23 +407,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun next() {
-        val c = controller ?: return
-        if (c.hasNextMediaItem()) {
-            c.seekToNextMediaItem()
-        } else {
-            val current = _playback.value.track ?: return
-            neighbour(current, +1)?.let { play(it) }
-        }
+        controller?.seekToNext()
     }
 
     fun previous() {
-        val c = controller ?: return
-        if (c.currentPosition > 3000) {
-            c.seekTo(0)
-            return
-        }
-        val current = _playback.value.track ?: return
-        neighbour(current, -1)?.let { play(it) } ?: c.seekTo(0)
+        controller?.seekToPrevious()
     }
 
     fun seekTo(fraction: Float) {
@@ -313,50 +419,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (c.duration > 0) c.seekTo((c.duration * fraction).toLong())
     }
 
-    /** Downloads the next track in the background and queues it, so playback continues on its own. */
-    private fun prefetchNext(current: Track) {
-        prefetchJob?.cancel()
-        val next = neighbour(current, +1) ?: return
-        prefetchJob = viewModelScope.launch {
-            try {
-                val path = ensureLocal(next)
-                val c = controller ?: return@launch
-                val isLast = c.currentMediaItemIndex == c.mediaItemCount - 1
-                if (c.currentMediaItem?.mediaId == current.key && isLast) {
-                    c.addMediaItem(buildItem(next, path))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+    fun toggleShuffle() {
+        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
+    fun cycleRepeat() {
+        controller?.let {
+            it.repeatMode = when (it.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
             }
         }
-    }
-
-    private fun neighbour(track: Track, step: Int): Track? {
-        val list = _tracks.value
-        val index = list.indexOfFirst { it.key == track.key }
-        if (index < 0) return null
-        return list.getOrNull(index + step)
-    }
-
-    private suspend fun ensureLocal(track: Track): String {
-        track.localPath?.takeIf { File(it).exists() }?.let { return it }
-        val path = repo.download(track.fileId)
-        _tracks.update { list -> list.map { if (it.key == track.key) it.copy(localPath = path) else it } }
-        return path
-    }
-
-    private fun buildItem(track: Track, path: String): MediaItem {
-        val meta = MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setArtist(track.performer.ifBlank { null })
-            .apply { _covers.value[track.key]?.let { setArtworkUri(Uri.fromFile(File(it))) } }
-            .build()
-        return MediaItem.Builder()
-            .setMediaId(track.key)
-            .setUri(Uri.fromFile(File(path)))
-            .setMediaMetadata(meta)
-            .build()
     }
 
     override fun onCleared() {

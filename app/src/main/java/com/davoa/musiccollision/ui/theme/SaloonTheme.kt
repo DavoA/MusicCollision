@@ -6,7 +6,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.davoa.musiccollision.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -45,18 +47,30 @@ private val colors = darkColorScheme(
     error = Color(0xFFE06A5A),
 )
 
+/*
+ * Fonts are downloaded at build time (see the workflow):
+ *  - Rye: western poster font for the brand / Latin decorations (no Cyrillic)
+ *  - Kelly Slab: slab-serif "saloon sign" font that supports Cyrillic — Russian headings
+ *  - Special Elite: worn typewriter font for numbers and times
+ */
+val BrandFont = FontFamily(Font(R.font.rye_regular))
+val WesternFont = FontFamily(Font(R.font.kelly_slab))
+val TypewriterFont = FontFamily(Font(R.font.special_elite))
 private val Serif = FontFamily.Serif
 
 private val typography = Typography(
-    displaySmall = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Black, fontSize = 30.sp, letterSpacing = 4.sp),
-    headlineSmall = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 2.sp),
+    displayMedium = TextStyle(fontFamily = WesternFont, fontSize = 34.sp, letterSpacing = 2.sp),
+    displaySmall = TextStyle(fontFamily = WesternFont, fontSize = 28.sp, letterSpacing = 2.sp),
+    headlineSmall = TextStyle(fontFamily = WesternFont, fontSize = 22.sp, letterSpacing = 1.5.sp),
+    titleLarge = TextStyle(fontFamily = WesternFont, fontSize = 20.sp, letterSpacing = 1.sp),
     titleMedium = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 16.sp),
     titleSmall = TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
     bodyLarge = TextStyle(fontFamily = Serif, fontSize = 16.sp),
     bodyMedium = TextStyle(fontFamily = Serif, fontSize = 14.sp),
     bodySmall = TextStyle(fontFamily = Serif, fontSize = 12.sp),
-    labelLarge = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.5.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 1.sp),
+    labelLarge = TextStyle(fontFamily = WesternFont, fontSize = 15.sp, letterSpacing = 1.5.sp),
+    labelMedium = TextStyle(fontFamily = WesternFont, fontSize = 13.sp, letterSpacing = 0.5.sp),
+    labelSmall = TextStyle(fontFamily = WesternFont, fontSize = 11.sp, letterSpacing = 0.5.sp),
 )
 
 @Composable

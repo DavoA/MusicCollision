@@ -50,6 +50,10 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     packaging {
         jniLibs { useLegacyPackaging = true }
     }

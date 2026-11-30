@@ -1,8 +1,7 @@
 package com.davoa.musiccollision.ui.components
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -11,6 +10,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -51,27 +54,48 @@ fun rememberCover(path: String?): ImageBitmap? {
  */
 @Composable
 fun VinylRecord(size: Dp, spinning: Boolean, coverPath: String? = null, modifier: Modifier = Modifier) {
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(spinning) {
-        if (spinning) {
-            while (isActive) {
-                rotation.animateTo(rotation.value + 360f, tween(durationMillis = 1800, easing = LinearEasing))
-            }
-        }
-    }
+    val angle = rememberSpinAngle(spinning)
     val cover = rememberCover(coverPath)
-
     Canvas(
         modifier
             .size(size)
             .clip(CircleShape)
-            .graphicsLayer { rotationZ = rotation.value % 360f },
+            .graphicsLayer { rotationZ = angle.floatValue },
     ) {
         drawVinyl(cover)
     }
 }
 
-private fun DrawScope.drawVinyl(cover: ImageBitmap?) {
+/**
+ * Record rotation that speeds up and slows down smoothly like a real turntable
+ * (33⅓ rpm ≈ 200°/s at full speed).
+ */
+@Composable
+fun rememberSpinAngle(spinning: Boolean, degreesPerSecond: Float = 200f): MutableFloatState {
+    val angle = remember { mutableFloatStateOf(0f) }
+    val speed by animateFloatAsState(
+        targetValue = if (spinning) 1f else 0f,
+        animationSpec = tween(durationMillis = if (spinning) 700 else 1400),
+        label = "vinylSpeed",
+    )
+    val currentSpeed by rememberUpdatedState(speed)
+    LaunchedEffect(spinning) {
+        var last = 0L
+        // Runs while spinning, and after stopping only until the record has coasted to a halt.
+        while (isActive && (spinning || currentSpeed > 0.001f)) {
+            withFrameNanos { now ->
+                if (last != 0L && currentSpeed > 0f) {
+                    val dt = (now - last) / 1_000_000_000f
+                    angle.floatValue = (angle.floatValue + dt * degreesPerSecond * currentSpeed) % 360f
+                }
+                last = now
+            }
+        }
+    }
+    return angle
+}
+
+internal fun DrawScope.drawVinyl(cover: ImageBitmap?) {
     val r = min(size.width, size.height) / 2f
     val c = Offset(size.width / 2f, size.height / 2f)
 

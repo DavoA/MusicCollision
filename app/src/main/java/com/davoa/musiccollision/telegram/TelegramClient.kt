@@ -12,6 +12,11 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -69,8 +74,50 @@ class TelegramClient(private val context: Context) {
             }
         }
 
+    /** Fire-and-forget request (errors are ignored). */
+    fun sendAsync(function: TdApi.Function<*>) {
+        client?.send(function) { }
+    }
+
+    /** Blocking request for background threads (used by the audio data source). */
+    fun <T : TdApi.Object> sendBlocking(function: TdApi.Function<T>, timeoutMs: Long = 15_000): T {
+        val c = client ?: throw IllegalStateException("Telegram ещё не запущен")
+        val latch = CountDownLatch(1)
+        var result: TdApi.Object? = null
+        c.send(function) {
+            result = it
+            latch.countDown()
+        }
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) throw IllegalStateException("Telegram не ответил")
+        val r = result
+        if (r is TdApi.Error) throw TdException(r.code, r.message)
+        @Suppress("UNCHECKED_CAST")
+        return r as T
+    }
+
+    // ---------- live file states (for streaming while downloading) ----------
+
+    private val fileStates = ConcurrentHashMap<Int, TdApi.File>()
+    private val fileLock = ReentrantLock()
+    private val fileChanged = fileLock.newCondition()
+
+    fun fileState(fileId: Int): TdApi.File? = fileStates[fileId]
+
+    fun rememberFile(file: TdApi.File) {
+        fileStates[file.id] = file
+        fileLock.withLock { fileChanged.signalAll() }
+    }
+
+    /** Blocks the current (background) thread until the file changes or the timeout passes. */
+    fun awaitFileChange(timeoutMs: Long) {
+        fileLock.withLock { fileChanged.await(timeoutMs, TimeUnit.MILLISECONDS) }
+    }
+
     private fun onUpdate(obj: TdApi.Object) {
-        if (obj is TdApi.UpdateAuthorizationState) handleAuthState(obj.authorizationState)
+        when (obj) {
+            is TdApi.UpdateAuthorizationState -> handleAuthState(obj.authorizationState)
+            is TdApi.UpdateFile -> rememberFile(obj.file)
+        }
         _updates.tryEmit(obj)
     }
 

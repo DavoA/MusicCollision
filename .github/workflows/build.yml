@@ -75,6 +75,14 @@ jobs:
           find app/src/main/jniLibs -name '*.debug' -delete
           ls -R app/src/main/jniLibs
 
+      - name: Download fonts (Rye, Kelly Slab, Special Elite)
+        run: |
+          mkdir -p app/src/main/res/font
+          curl -fsSL -o app/src/main/res/font/rye_regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/rye/Rye-Regular.ttf
+          curl -fsSL -o app/src/main/res/font/special_elite.ttf https://raw.githubusercontent.com/google/fonts/main/apache/specialelite/SpecialElite-Regular.ttf
+          curl -fsSL -o app/src/main/res/font/kelly_slab.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/kellyslab/KellySlab-Regular.ttf
+          ls -la app/src/main/res/font
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

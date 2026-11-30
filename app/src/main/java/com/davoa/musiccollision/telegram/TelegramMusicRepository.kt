@@ -60,6 +60,37 @@ class TelegramMusicRepository(private val tg: TelegramClient) {
         return file.local.path
     }
 
+    /** Starts downloading in the background without waiting (used to preload upcoming tracks). */
+    fun prefetch(fileId: Int, priority: Int = 8) {
+        tg.sendAsync(TdApi.DownloadFile().apply {
+            this.fileId = fileId
+            this.priority = priority
+            offset = 0
+            limit = 0
+            synchronous = false
+        })
+    }
+
+    suspend fun me(): TdApi.User = tg.send(TdApi.GetMe())
+
+    /** Size of everything Telegram has downloaded for this app (music + covers). */
+    suspend fun cacheSize(): Long = tg.send(TdApi.GetStorageStatisticsFast()).filesSize
+
+    /** Deletes all downloaded files. */
+    suspend fun clearCache() {
+        tg.send(TdApi.OptimizeStorage().apply {
+            size = 0
+            ttl = 0
+            count = 0
+            immunityDelay = 0
+            fileTypes = arrayOf()
+            chatIds = LongArray(0)
+            excludeChatIds = LongArray(0)
+            returnDeletedFileStatistics = false
+            chatLimit = 0
+        })
+    }
+
     companion object {
         private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "alac", "aiff")
 
