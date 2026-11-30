@@ -43,6 +43,13 @@ object AudioSources {
         ).also { cache = it }
     }
 
+    /** True when the whole Yandex track is in the cache, so it plays without internet. */
+    fun isFullyCached(cache: SimpleCache, trackId: String): Boolean = runCatching {
+        val key = "ym:$trackId"
+        val len = androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        len > 0 && cache.isCached(key, 0, len)
+    }.getOrDefault(false)
+
     fun cacheBytes(context: Context): Long = runCatching { cache(context).cacheSpace }.getOrDefault(0L)
 
     fun clearCache(context: Context) {

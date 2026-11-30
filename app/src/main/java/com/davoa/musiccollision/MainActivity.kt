@@ -200,6 +200,7 @@ private fun LibraryRoute(vm: MainViewModel) {
     val searchState by vm.search.collectAsStateWithLifecycle()
     val artistState by vm.artist.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
+    val downloaded by vm.downloaded.collectAsStateWithLifecycle()
     val openArtist: (com.davoa.musiccollision.data.Track) -> Unit = { t -> vm.openArtist(t.performer, t.artistId) }
     val artistOverlay: @Composable () -> Unit = {
         ArtistOverlay(
@@ -263,6 +264,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                     likedKeys = likedKeys,
                     onToggleLike = vm::toggleYandexLike,
                     sort = sort,
+                    downloaded = downloaded,
                     onSort = vm::setSort,
                     onArtist = openArtist,
                 )
@@ -364,6 +366,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                 likedKeys = likedKeys,
                 onToggleLike = vm::toggleYandexLike,
                 sort = sort,
+                downloaded = downloaded,
                 onSort = vm::setSort,
                 onArtist = openArtist,
             )

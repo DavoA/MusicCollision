@@ -112,7 +112,7 @@ enum class AppTheme(val title: String) {
 
 enum class SortMode(val title: String) { DATE("По дате"), TITLE("По названию"), ARTIST("По исполнителю"), DURATION("По длительности") }
 
-enum class SourceFilter { ALL, FAVORITES, TELEGRAM, YANDEX }
+enum class SourceFilter { ALL, FAVORITES, DOWNLOADED, TELEGRAM, YANDEX }
 
 data class YandexUi(
     val connected: Boolean = false,
@@ -196,12 +196,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settings.sortMode = mode.name
     }
 
-    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter, _favorites, _sort) { list, q, filter, _, sort ->
+    /** Keys of tracks that are fully on the phone and play offline. */
+    private val _downloaded = MutableStateFlow<Set<String>>(emptySet())
+    val downloaded = _downloaded.asStateFlow()
+    private var downloadedJob: Job? = null
+
+    fun refreshDownloaded() {
+        downloadedJob?.cancel()
+        downloadedJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(300)
+            val cache = AudioSources.cache(getApplication())
+            val set = _tracks.value.filter { t ->
+                when (t.source) {
+                    TrackSource.TELEGRAM -> t.localPath?.let { java.io.File(it).exists() } == true
+                    TrackSource.YANDEX -> AudioSources.isFullyCached(cache, t.remoteId)
+                }
+            }.mapTo(HashSet()) { it.key }
+            _downloaded.value = set
+        }
+    }
+
+    init {
+        viewModelScope.launch { _tracks.collect { refreshDownloaded() } }
+        // the playing Yandex track finishes caching mid-song — re-check now and then
+        viewModelScope.launch {
+            while (true) {
+                delay(20_000)
+                if (controller?.isPlaying == true) refreshDownloaded()
+            }
+        }
+    }
+
+    val visibleTracks: StateFlow<List<Track>> = combine(_tracks, _query, _sourceFilter, _favorites.combine(_downloaded) { a, b -> a to b }, _sort) { list, q, filter, _, sort ->
         val needle = q.trim()
         list.filter {
             when (filter) {
                 SourceFilter.ALL -> true
                 SourceFilter.FAVORITES -> it.key in _favorites.value
+                SourceFilter.DOWNLOADED -> it.key in _downloaded.value
                 SourceFilter.TELEGRAM -> it.source == TrackSource.TELEGRAM
                 SourceFilter.YANDEX -> it.source == TrackSource.YANDEX
             }
@@ -612,6 +644,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setTg { list -> list.map { it.copy(localPath = null) } }
                 _covers.update { map -> map.filterKeys { it.startsWith("YANDEX:") } }
                 _cacheSize.value = runCatching { repo.cacheSize() }.getOrNull()
+                refreshDownloaded()
                 loadCovers()
             } catch (e: CancellationException) {
                 throw e
@@ -695,6 +728,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    refreshDownloaded()
                     controller?.let { onWaveTransition(it, reason) }
                     if (_sleepTimer.value.endOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                         controller?.pause()

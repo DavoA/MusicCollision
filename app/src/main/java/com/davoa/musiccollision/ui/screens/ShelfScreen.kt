@@ -141,6 +141,7 @@ fun ShelfScreen(
     sort: com.davoa.musiccollision.SortMode = com.davoa.musiccollision.SortMode.DATE,
     onSort: (com.davoa.musiccollision.SortMode) -> Unit = {},
     onArtist: (Track) -> Unit = {},
+    downloaded: Set<String> = emptySet(),
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val gridState = rememberLazyGridState()
@@ -196,7 +197,7 @@ fun ShelfScreen(
                             label = "Найти пластинку",
                             leadingIcon = Icons.Rounded.Search,
                         )
-                        FilterRow(sourceFilter, onSourceFilter, hasYandex, totalCount, favorites.size)
+                        FilterRow(sourceFilter, onSourceFilter, hasYandex, totalCount, favorites.size, downloaded.size)
                         com.davoa.musiccollision.ui.features.SortButton(sort, onSort, Juke.Cream, Juke.NeonCyan, Juke.Night.copy(alpha = 0.7f))
                         AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {
                             LinearProgressIndicator(
@@ -210,7 +211,11 @@ fun ShelfScreen(
                 if (tracks.isEmpty()) {
                     item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            if (sourceFilter == SourceFilter.FAVORITES) "Отметь пластинки звёздочкой — они появятся здесь" else "Ничего не нашлось",
+                            when (sourceFilter) {
+                                SourceFilter.FAVORITES -> "Отметь пластинки звёздочкой — они появятся здесь"
+                                SourceFilter.DOWNLOADED -> "Пока ничего не скачано. Прослушанные пластинки сохраняются на телефоне и появятся здесь"
+                                else -> "Ничего не нашлось"
+                            },
                             color = Juke.Mist,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -231,6 +236,7 @@ fun ShelfScreen(
                         onToggleFavorite = { onToggleFavorite(track) },
                         onLongPress = { actionsFor = track },
                         isLiked = track.key in likedKeys,
+                        isOffline = track.key in downloaded,
                         onToggleLike = { onToggleLike(track) },
                         modifier = Modifier.animateItem(),
                     )
@@ -457,7 +463,7 @@ private fun CoverCard(track: Track, coverPath: String?, spinning: Boolean, recor
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun FilterRow(current: SourceFilter, onPick: (SourceFilter) -> Unit, hasYandex: Boolean, total: Int, favCount: Int) {
+private fun FilterRow(current: SourceFilter, onPick: (SourceFilter) -> Unit, hasYandex: Boolean, total: Int, favCount: Int, dlCount: Int) {
     val filters = SourceFilter.entries.filter { hasYandex || (it != SourceFilter.YANDEX && it != SourceFilter.TELEGRAM) }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
         items(filters) { f ->
@@ -465,6 +471,7 @@ private fun FilterRow(current: SourceFilter, onPick: (SourceFilter) -> Unit, has
                 text = when (f) {
                     SourceFilter.ALL -> "Все · $total"
                     SourceFilter.FAVORITES -> "★ Избранное · $favCount"
+                    SourceFilter.DOWNLOADED -> "⬇ Скачанные · $dlCount"
                     SourceFilter.TELEGRAM -> "Telegram"
                     SourceFilter.YANDEX -> "Яндекс"
                 },
@@ -518,6 +525,7 @@ private fun SelectionStrip(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     isLiked: Boolean = false,
+    isOffline: Boolean = false,
     onToggleLike: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
@@ -614,8 +622,8 @@ private fun SelectionStrip(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(track.durationText, style = MaterialTheme.typography.labelSmall, color = Juke.InkSoft)
                 Spacer(Modifier.weight(1f))
-                if (track.localPath != null) {
-                    Text("● на телефоне", style = MaterialTheme.typography.labelSmall, color = Juke.InkSoft)
+                if (isOffline) {
+                    Text("⬇ скачан", style = MaterialTheme.typography.labelSmall, color = Juke.InkSoft)
                 }
             }
         }

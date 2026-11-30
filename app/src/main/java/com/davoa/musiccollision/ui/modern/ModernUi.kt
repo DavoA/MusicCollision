@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -364,6 +365,7 @@ fun ModernShelf(
     sort: com.davoa.musiccollision.SortMode = com.davoa.musiccollision.SortMode.DATE,
     onSort: (com.davoa.musiccollision.SortMode) -> Unit = {},
     onArtist: (Track) -> Unit = {},
+    downloaded: Set<String> = emptySet(),
 ) {
     var actionsFor by remember { mutableStateOf<Track?>(null) }
     val headerColor = rememberAccentOf(playback.track?.let { covers[it.key] })
@@ -419,6 +421,7 @@ fun ModernShelf(
                                 when (f) {
                                     SourceFilter.ALL -> "Все"
                                     SourceFilter.FAVORITES -> "Избранное"
+                                    SourceFilter.DOWNLOADED -> "Скачанные · ${downloaded.size}"
                                     SourceFilter.TELEGRAM -> "Telegram"
                                     SourceFilter.YANDEX -> "Яндекс"
                                 },
@@ -458,7 +461,11 @@ fun ModernShelf(
                 if (tracks.isEmpty()) {
                     item(key = "nothing") {
                         Text(
-                            if (sourceFilter == SourceFilter.FAVORITES) "Добавь треки в избранное — они появятся здесь" else "Ничего не нашлось",
+                            when (sourceFilter) {
+                                SourceFilter.FAVORITES -> "Добавь треки в избранное — они появятся здесь"
+                                SourceFilter.DOWNLOADED -> "Пока ничего не скачано. Прослушанные треки сохраняются на телефоне и появятся здесь"
+                                else -> "Ничего не нашлось"
+                            },
                             color = Modern.TextDim,
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
                             textAlign = TextAlign.Center,
@@ -477,6 +484,7 @@ fun ModernShelf(
                         onClick = { onPlay(track) },
                         onMore = { actionsFor = track },
                         isLiked = track.key in likedKeys,
+                        isOffline = track.key in downloaded,
                         onToggleFavorite = { onToggleFavorite(track) },
                         modifier = Modifier.animateItem(),
                     )
@@ -623,6 +631,7 @@ private fun ModernTrackRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     isLiked: Boolean = false,
+    isOffline: Boolean = false,
     onToggleFavorite: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
@@ -664,6 +673,10 @@ private fun ModernTrackRow(
                 }
                 SourceEmblem(track.source, 13.dp)
                 Spacer(Modifier.width(5.dp))
+                if (isOffline) {
+                    Icon(Icons.Rounded.DownloadDone, "Скачан", tint = Modern.Accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     listOfNotNull(track.performer.ifBlank { null }, track.durationText.takeIf { track.durationSec > 0 }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
