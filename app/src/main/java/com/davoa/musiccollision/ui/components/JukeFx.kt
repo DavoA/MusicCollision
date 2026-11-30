@@ -29,6 +29,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -204,49 +212,85 @@ fun JukeboxDeck(
 ) {
     val neon by rememberNeonColor()
     val spin = rememberSpinAngle(playing)
+    val scope = rememberCoroutineScope()
+    val toggle by rememberUpdatedState(onTogglePlay)
+    val next by rememberUpdatedState(onNext)
+    val previous by rememberUpdatedState(onPrevious)
+
+    // Horizontal swipe of the record: follows the finger (with a "scratch" spin),
+    // flies off the platter, the next record slides in from the other side and lands with a bounce.
+    val swipe = remember { Animatable(0f) }
+    var switching by remember { mutableStateOf(false) }
+    val lifted = switching || abs(swipe.value) > 6f
+
     val armTarget = when {
+        lifted -> 0f
         buffering -> 14f
         playing -> 20f + 15f * progress.coerceIn(0f, 1f)
         else -> 2f
     }
-    val arm by animateFloatAsState(armTarget, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessVeryLow), label = "arm")
-    val toggle by rememberUpdatedState(onTogglePlay)
-    val next by rememberUpdatedState(onNext)
-    val previous by rememberUpdatedState(onPrevious)
-    val dragX = remember { mutableFloatStateOf(0f) }
+    val arm by animateFloatAsState(
+        armTarget,
+        if (lifted) spring(stiffness = Spring.StiffnessMedium) else spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessVeryLow),
+        label = "arm",
+    )
     val cover = rememberCover(coverPath)
 
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .aspectRatio(0.88f)
-            .pointerInput(Unit) { detectTapGestures(onTap = { toggle() }) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { if (!switching) toggle() }) }
             .pointerInput(Unit) {
+                val width = size.width.toFloat()
                 detectHorizontalDragGestures(
                     onDragEnd = {
-                        when {
-                            dragX.floatValue < -140f -> next()
-                            dragX.floatValue > 140f -> previous()
+                        scope.launch {
+                            val v = swipe.value
+                            if (abs(v) > width * 0.2f) {
+                                switching = true
+                                val dir = if (v < 0) -1f else 1f
+                                swipe.animateTo(dir * width * 1.15f, tween(200, easing = FastOutLinearInEasing))
+                                if (dir < 0) next() else previous()
+                                swipe.snapTo(-dir * width * 1.15f)
+                                swipe.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow))
+                                switching = false
+                            } else {
+                                swipe.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+                            }
                         }
-                        dragX.floatValue = 0f
                     },
-                    onDragCancel = { dragX.floatValue = 0f },
-                ) { _, d -> dragX.floatValue += d }
+                    onDragCancel = { scope.launch { swipe.animateTo(0f, spring()) } },
+                ) { change, delta ->
+                    change.consume()
+                    if (!switching) scope.launch { swipe.snapTo(swipe.value + delta) }
+                }
             },
     ) {
         val w = maxWidth
+        val widthPx = constraints.maxWidth.toFloat()
         // window + platter base
         Canvas(Modifier.fillMaxSize()) { drawDeckWindow(neon) }
-        // record on the platter (rotating)
+        // the record lives inside the glass, so it is clipped by the arch while flying
         val recordSide = w * 0.66f
-        Canvas(
-            Modifier
-                .offset(x = (w - recordSide) / 2 + (dragX.floatValue / 6f).dp, y = maxHeight * 0.18f)
-                .size(recordSide)
-                .graphicsLayer { rotationZ = spin.floatValue },
-        ) {
-            drawCircle(Juke.chrome(), size.minDimension / 2 * 1.04f)
-            drawVinyl(cover)
+        Box(Modifier.fillMaxSize().clip(ArchShape)) {
+            Canvas(
+                Modifier
+                    .offset(x = (w - recordSide) / 2, y = maxHeight * 0.18f)
+                    .size(recordSide)
+                    .graphicsLayer {
+                        val f = (abs(swipe.value) / widthPx).coerceIn(0f, 1f)
+                        translationX = swipe.value
+                        translationY = -f * 30f
+                        rotationZ = spin.floatValue + swipe.value * 0.4f
+                        scaleX = 1f - f * 0.18f
+                        scaleY = 1f - f * 0.18f
+                        alpha = 1f - f * 0.5f
+                    },
+            ) {
+                drawCircle(Juke.chrome(), size.minDimension / 2 * 1.04f)
+                drawVinyl(cover)
+            }
         }
         // magazine of waiting records + tonearm + glass reflection
         Canvas(Modifier.fillMaxSize()) {
@@ -256,6 +300,14 @@ fun JukeboxDeck(
         }
     }
 }
+
+/** Inner arch of the jukebox window as a clip shape. */
+private val ArchShape = GenericShape { size, _ ->
+    val inset = size.width * DECK_INSET
+    addPath(archPath(Rect(inset, inset, size.width - inset, size.height - inset)))
+}
+
+private const val DECK_INSET = 0.03f
 
 private fun archPath(rect: Rect): Path = Path().apply {
     val r = rect.width / 2
@@ -268,7 +320,7 @@ private fun archPath(rect: Rect): Path = Path().apply {
 
 private fun DrawScope.drawDeckWindow(neon: Color) {
     val outer = Rect(0f, 0f, size.width, size.height)
-    val inset = 10.dp.toPx()
+    val inset = size.width * DECK_INSET
     val inner = Rect(inset, inset, size.width - inset, size.height - inset)
     val outerPath = archPath(outer)
     val innerPath = archPath(inner)
@@ -328,7 +380,7 @@ private fun DrawScope.drawChromeTonearm(angle: Float, recordCenter: Offset, reco
 }
 
 private fun DrawScope.drawGlass() {
-    val inset = 10.dp.toPx()
+    val inset = size.width * DECK_INSET
     val inner = archPath(Rect(inset, inset, size.width - inset, size.height - inset))
     clipPath(inner) {
         val sheen = Path().apply {

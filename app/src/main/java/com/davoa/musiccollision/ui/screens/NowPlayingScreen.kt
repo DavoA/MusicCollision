@@ -98,7 +98,6 @@ import com.davoa.musiccollision.data.TrackSource
 import com.davoa.musiccollision.ui.components.ButtonStyle
 import com.davoa.musiccollision.ui.components.JukeButton
 import com.davoa.musiccollision.ui.components.JukeboxDeck
-import com.davoa.musiccollision.ui.components.SpeakerGrille
 import com.davoa.musiccollision.ui.components.TitleStrip
 import com.davoa.musiccollision.ui.components.chromeFrame
 import com.davoa.musiccollision.ui.components.glow
@@ -235,14 +234,15 @@ fun NowPlayingScreen(
                 contentKey = { it?.key },
                 label = "title",
             ) { track ->
-                TitleStrip(Modifier.fillMaxWidth()) {
+                Box {
+                TitleStrip(Modifier.fillMaxWidth().padding(end = 0.dp)) {
                     Text(
                         track?.title ?: "Выбери пластинку",
                         style = MaterialTheme.typography.titleLarge,
                         color = Juke.Ink,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.fillMaxWidth().basicMarquee(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 34.dp).basicMarquee(),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         if (track != null) {
@@ -258,21 +258,18 @@ fun NowPlayingScreen(
                         )
                     }
                 }
+                if (track != null) {
+                    FavoriteButton(isFavorite, onToggleFavorite, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp))
+                }
+                }
             }
 
             Spacer(Modifier.height(8.dp))
-            Slider(
-                value = dragging ?: progress.coerceIn(0f, 1f),
-                onValueChange = { dragging = it },
-                onValueChangeFinished = {
-                    dragging?.let(onSeek)
-                    dragging = null
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = Juke.NeonAmber,
-                    activeTrackColor = neon,
-                    inactiveTrackColor = Juke.Night,
-                ),
+            NeonSeekBar(
+                progress = progress.coerceIn(0f, 1f),
+                color = neon,
+                onDrag = { dragging = it },
+                onSeek = onSeek,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 val shown = dragging?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
@@ -303,29 +300,29 @@ fun NowPlayingScreen(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
-            // Quality-of-life row
+            Spacer(Modifier.height(18.dp))
+            // Secondary tools: small glass buttons, a badge shows only what is switched on
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .shadow(6.dp, RoundedCornerShape(16.dp))
-                    .background(Brush.verticalGradient(listOf(Juke.NightRaised, Juke.Night)), RoundedCornerShape(16.dp))
-                    .chromeFrame(16.dp)
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Tool(if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Избранное", active = isFavorite, onClick = onToggleFavorite)
-                Tool(Icons.Rounded.Replay10, "−10 с", onClick = { onSkipBy(-10_000) })
-                Tool(Icons.Rounded.Bedtime, sleepLabel(sleepTimer), active = sleepTimer.active, onClick = { sheet = Sheet.SLEEP })
-                Tool(Icons.Rounded.Speed, speedLabel(speed), active = speed != 1f, onClick = { onSpeed(nextSpeed(speed)) })
-                Tool(Icons.Rounded.Forward10, "+10 с", onClick = { onSkipBy(10_000) })
-                Tool(Icons.Rounded.Info, "О треке", onClick = { sheet = Sheet.INFO })
+                GlassTool(Icons.Rounded.Replay10, onClick = { onSkipBy(-10_000) })
+                GlassTool(
+                    Icons.Rounded.Bedtime,
+                    badge = sleepBadge(sleepTimer),
+                    active = sleepTimer.active,
+                    onClick = { sheet = Sheet.SLEEP },
+                )
+                GlassTool(
+                    Icons.Rounded.Speed,
+                    badge = if (speed != 1f) speedLabel(speed) else null,
+                    active = speed != 1f,
+                    onClick = { onSpeed(nextSpeed(speed)) },
+                )
+                GlassTool(Icons.Rounded.Info, onClick = { sheet = Sheet.INFO })
+                GlassTool(Icons.Rounded.Forward10, onClick = { onSkipBy(10_000) })
             }
-
-            Spacer(Modifier.height(14.dp))
-            // Speaker grille glowing with the music
-            SpeakerGrille(playback.isPlaying, Modifier.fillMaxWidth().height(86.dp))
             Spacer(Modifier.height(18.dp))
         }
     }
@@ -394,6 +391,124 @@ private fun sleepLabel(t: SleepTimerUi): String {
         t.endOfTrack -> "до конца"
         endsAt != null -> "${((endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1} мин"
         else -> "Таймер"
+    }
+}
+
+private fun sleepBadge(t: SleepTimerUi): String? {
+    val endsAt = t.endsAtMs
+    return when {
+        t.endOfTrack -> "трек"
+        endsAt != null -> "${((endsAt - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1}м"
+        else -> null
+    }
+}
+
+/** Round frosted-glass button with an optional little badge (e.g. "25м", "1.25×"). */
+@Composable
+private fun GlassTool(icon: ImageVector, badge: String? = null, active: Boolean = false, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (active) Juke.NeonAmber else Juke.Chrome, label = "glassTint")
+    val ring by animateColorAsState(if (active) Juke.NeonAmber else Color.White.copy(alpha = 0.14f), label = "glassRing")
+    Box(contentAlignment = Alignment.TopEnd) {
+        Box(
+            Modifier
+                .padding(top = 6.dp, end = 6.dp)
+                .size(50.dp)
+                .shadow(if (active) 12.dp else 0.dp, CircleShape, ambientColor = Juke.NeonAmber, spotColor = Juke.NeonAmber)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))), CircleShape)
+                .border(1.dp, ring, CircleShape)
+                .pressable(onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        }
+        AnimatedVisibility(badge != null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+            Text(
+                badge.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = Juke.Night,
+                modifier = Modifier
+                    .background(Juke.NeonAmber, RoundedCornerShape(50))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+/** Star on the title card that pops when toggled. */
+@Composable
+private fun FavoriteButton(active: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (first) {
+            first = false
+            return@LaunchedEffect
+        }
+        scale.snapTo(0.4f)
+        scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 400f))
+    }
+    Icon(
+        if (active) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+        contentDescription = "Избранное",
+        tint = if (active) Juke.Cherry else Juke.InkSoft,
+        modifier = modifier
+            .size(30.dp)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .pressable(onToggle),
+    )
+}
+
+/** Glowing neon progress groove with a chrome knob; tap or drag to seek. */
+@Composable
+private fun NeonSeekBar(progress: Float, color: Color, onDrag: (Float?) -> Unit, onSeek: (Float) -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
+    val dragCb by androidx.compose.runtime.rememberUpdatedState(onDrag)
+    val knob by androidx.compose.animation.core.animateFloatAsState(if (drag != null) 1.45f else 1f, label = "knob")
+    val shown = drag ?: progress
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    onDragStart = {
+                        drag = (it.x / size.width).coerceIn(0f, 1f)
+                        dragCb(drag)
+                    },
+                    onDragEnd = {
+                        drag?.let(seek)
+                        drag = null
+                        dragCb(null)
+                    },
+                    onDragCancel = {
+                        drag = null
+                        dragCb(null)
+                    },
+                ) { change, _ ->
+                    change.consume()
+                    drag = (change.position.x / size.width).coerceIn(0f, 1f)
+                    dragCb(drag)
+                }
+            },
+    ) {
+        val pad = 14.dp.toPx()
+        val w = size.width - pad * 2
+        val cy = size.height / 2
+        val h = 5.dp.toPx()
+        val x = pad + w * shown
+        drawRoundRect(Color.White.copy(alpha = 0.08f), Offset(pad, cy - h / 2), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h))
+        drawRoundRect(color.copy(alpha = 0.25f), Offset(pad, cy - h * 1.3f), androidx.compose.ui.geometry.Size(x - pad, h * 2.6f), androidx.compose.ui.geometry.CornerRadius(h * 1.3f))
+        drawRoundRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0.5f), color), startX = pad, endX = x.coerceAtLeast(pad + 1f)),
+            Offset(pad, cy - h / 2), androidx.compose.ui.geometry.Size(x - pad, h), androidx.compose.ui.geometry.CornerRadius(h),
+        )
+        drawCircle(color.copy(alpha = 0.3f), 13.dp.toPx() * knob, Offset(x, cy))
+        drawCircle(Juke.chrome(), 8.dp.toPx() * knob, Offset(x, cy))
+        drawCircle(color, 3.dp.toPx() * knob, Offset(x, cy))
     }
 }
 
