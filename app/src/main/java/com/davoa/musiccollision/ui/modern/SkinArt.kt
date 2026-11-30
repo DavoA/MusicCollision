@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -206,13 +208,21 @@ fun CyberArt(coverPath: String?, playing: Boolean, modifier: Modifier = Modifier
 // 80s cassette
 // ===========================================================================
 
-private val DefaultStripes = listOf(Color(0xFFFFC300), Color(0xFFFF8A00), Color(0xFFE63946), Color(0xFF2A9D8F))
+/** Colours of one cassette, taken from the track's cover. */
+data class CassetteColors(val stripes: List<Color>, val shell: Color, val shellDark: Color, val bottom: Color)
 
-/** Four stripe colours taken from the cover (falls back to classic 80s colours). */
+private val DefaultCassette = CassetteColors(
+    stripes = listOf(Color(0xFFFFC300), Color(0xFFFF8A00), Color(0xFFE63946), Color(0xFF2A9D8F)),
+    shell = Color(0xFF3A3330),
+    shellDark = Color(0xFF1E1A18),
+    bottom = Color(0xFF2A2421),
+)
+
+/** Stripes and the plastic shell both follow the cover (classic 80s colours when there is no cover). */
 @Composable
-fun rememberCoverStripes(coverPath: String?): List<Color> {
+fun rememberCassetteColors(coverPath: String?): CassetteColors {
     val cover = rememberCover(coverPath)
-    val colors by produceState(DefaultStripes, cover) {
+    val colors by produceState(DefaultCassette, cover) {
         value = cover?.let { bmp ->
             withContext(Dispatchers.Default) {
                 runCatching {
@@ -220,30 +230,42 @@ fun rememberCoverStripes(coverPath: String?): List<Color> {
                     val picks = listOfNotNull(
                         p.lightVibrantSwatch, p.vibrantSwatch, p.darkVibrantSwatch, p.lightMutedSwatch, p.mutedSwatch, p.dominantSwatch,
                     ).map { Color(it.rgb) }.distinct()
-                    if (picks.size >= 2) (picks + picks).take(4) else null
+                    if (picks.size < 2) return@runCatching null
+                    // shell: the cover's main colour, a bit darker so the cream label stands out (like coloured 80s plastic)
+                    val base = Color((p.dominantSwatch ?: p.vibrantSwatch ?: p.mutedSwatch)!!.rgb)
+                    val shell = lerp(base, Color.Black, 0.28f)
+                    CassetteColors(
+                        stripes = (picks + picks).take(4),
+                        shell = shell,
+                        shellDark = lerp(base, Color.Black, 0.6f),
+                        bottom = lerp(base, Color.Black, 0.45f),
+                    )
                 }.getOrNull()
             }
-        } ?: DefaultStripes
+        } ?: DefaultCassette
     }
-    return colors
+    val shell by androidx.compose.animation.animateColorAsState(colors.shell, tween(500), label = "shell")
+    val shellDark by androidx.compose.animation.animateColorAsState(colors.shellDark, tween(500), label = "shellDark")
+    val bottom by androidx.compose.animation.animateColorAsState(colors.bottom, tween(500), label = "bottom")
+    return colors.copy(shell = shell, shellDark = shellDark, bottom = bottom)
 }
 
 /** Just the cassette (used where there's no deck). */
 @Composable
 fun CassetteArt(track: Track?, coverPath: String?, playing: Boolean, progress: Float, modifier: Modifier = Modifier) {
     val spin = rememberSpinAngle(playing, degreesPerSecond = 260f)
-    val stripes = rememberCoverStripes(coverPath)
+    val colors = rememberCassetteColors(coverPath)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        Cassette(track, coverPath, spin.floatValue, progress, stripes, Modifier.fillMaxWidth().aspectRatio(1.56f))
+        Cassette(track, coverPath, spin.floatValue, progress, colors, Modifier.fillMaxWidth().aspectRatio(1.56f))
     }
 }
 
 @Composable
-private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: Float, stripes: List<Color>, modifier: Modifier) {
+private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: Float, colors: CassetteColors, modifier: Modifier) {
     val cover = rememberCover(coverPath)
     BoxWithConstraints(modifier) {
         val w = maxWidth
-        Canvas(Modifier.fillMaxSize()) { drawCassetteBody(angle, progress, stripes) }
+        Canvas(Modifier.fillMaxSize()) { drawCassetteBody(angle, progress, colors) }
         Canvas(Modifier.fillMaxSize()) {
             val paint = android.graphics.Paint().apply {
                 isAntiAlias = true
@@ -260,7 +282,7 @@ private fun Cassette(track: Track?, coverPath: String?, angle: Float, progress: 
             drawContext.canvas.nativeCanvas.drawText(ellipsize(artist, paint, size.width * 0.58f), size.width * 0.2f, size.height * 0.245f, paint)
             paint.textSize = size.height * 0.11f
             paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-            val a = stripes[2]
+            val a = colors.stripes[2]
             paint.color = android.graphics.Color.rgb((a.red * 255).toInt(), (a.green * 255).toInt(), (a.blue * 255).toInt())
             drawContext.canvas.nativeCanvas.drawText("A", size.width * 0.09f, size.height * 0.235f, paint)
         }
@@ -281,18 +303,18 @@ private fun ellipsize(s: String, paint: android.graphics.Paint, max: Float): Str
     return "$t…"
 }
 
-private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, stripes: List<Color>) {
+private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, colors: CassetteColors) {
     val w = size.width
     val h = size.height
     val shell = CornerRadius(w * 0.04f)
     drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(6f, 10f), size, shell)
-    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF3A3330), Color(0xFF1E1A18))), cornerRadius = shell)
+    drawRoundRect(Brush.verticalGradient(listOf(colors.shell, colors.shellDark)), cornerRadius = shell)
     drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = shell, style = Stroke(2f))
     val labelTop = h * 0.07f
     val label = Size(w * 0.9f, h * 0.55f)
     val labelLeft = w * 0.05f
     drawRoundRect(Color(0xFFF4E9D8), Offset(labelLeft, labelTop), label, CornerRadius(w * 0.02f))
-    stripes.take(4).forEachIndexed { i, c ->
+    colors.stripes.take(4).forEachIndexed { i, c ->
         drawRect(c, Offset(labelLeft, h * (0.285f + i * 0.016f)), Size(label.width, h * 0.012f))
     }
     val win = Size(w * 0.56f, h * 0.22f)
@@ -325,7 +347,7 @@ private fun DrawScope.drawCassetteBody(angle: Float, progress: Float, stripes: L
     val path = androidx.compose.ui.graphics.Path().apply {
         moveTo(w * 0.2f, trapTop); lineTo(w * 0.8f, trapTop); lineTo(w * 0.86f, h); lineTo(w * 0.14f, h); close()
     }
-    drawPath(path, Color(0xFF2A2421))
+    drawPath(path, colors.bottom)
     listOf(0.32f, 0.44f, 0.56f, 0.68f).forEach { x -> drawCircle(Color(0xFF0E0C0B), h * 0.025f, Offset(w * x, h * 0.9f)) }
     listOf(Offset(w * 0.05f, h * 0.06f), Offset(w * 0.95f, h * 0.06f), Offset(w * 0.05f, h * 0.94f), Offset(w * 0.95f, h * 0.94f)).forEach {
         drawCircle(Color(0xFF8A8A8A), h * 0.022f, it)
@@ -376,7 +398,7 @@ fun CassetteDeck(
     val p = swap.value
     val swapping = p < 1f
     val spin = rememberSpinAngle(playing && !swapping, degreesPerSecond = 260f)
-    val stripes = rememberCoverStripes(shownCover)
+    val colors = rememberCassetteColors(shownCover)
     val fake by com.davoa.musiccollision.ui.components.rememberFakeLevel(playing && !swapping, seed = 5)
 
     // timeline
@@ -422,7 +444,7 @@ fun CassetteDeck(
                     rotationZ = dragX.value / sidePx * 6f - lift * 3f
                 }
                 .pointerInput(Unit) {
-                    androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                    detectHorizontalDragGestures(
                         onDragEnd = {
                             scope.launch {
                                 val v = dragX.value
@@ -436,9 +458,9 @@ fun CassetteDeck(
                         scope.launch { dragX.snapTo((dragX.value + d).coerceIn(-sidePx * 0.3f, sidePx * 0.3f)) }
                     }
                 }
-                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures(onTap = { onToggle() }) },
+                .pointerInput(Unit) { detectTapGestures(onTap = { onToggle() }) },
         ) {
-            Cassette(shown, shownCover, spin.floatValue, progress, stripes, Modifier.fillMaxSize())
+            Cassette(shown, shownCover, spin.floatValue, progress, colors, Modifier.fillMaxSize())
         }
         // smoked-glass door (tilts open towards you)
         Canvas(
