@@ -298,6 +298,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Pull-to-refresh: reload Telegram and Yandex. */
+    fun refreshAll() {
+        if (settings.botUsername.isNotBlank()) loadLibrary()
+        loadYandex()
+    }
+
     fun setSourceFilter(filter: SourceFilter) {
         _sourceFilter.value = filter
     }

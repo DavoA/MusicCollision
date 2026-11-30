@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.davoa.musiccollision.ui.screens
 
@@ -47,8 +47,19 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.davoa.musiccollision.ui.components.shimmer
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -118,7 +129,9 @@ fun ShelfScreen(
     onPlayNext: (Track) -> Unit,
     onAddToQueue: (Track) -> Unit,
     onOpenPlayer: () -> Unit,
+    onRefresh: () -> Unit,
 ) {
+    var actionsFor by remember { mutableStateOf<Track?>(null) }
     val gridState = rememberLazyGridState()
     val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
     val signScale by animateFloatAsState(if (scrolled) 0.75f else 1f, spring(stiffness = Spring.StiffnessLow), label = "sign")
@@ -132,17 +145,21 @@ fun ShelfScreen(
         )
 
         when {
-            totalCount == 0 && loading -> EmptyState("Заряжаем автомат пластинками…", spinning = true)
+            totalCount == 0 && loading -> SkeletonGrid()
             totalCount == 0 && !hasBot && !hasYandex -> EmptyState(
                 "Автомат пуст. Укажи бота с музыкой или войди в Яндекс в настройках.",
                 action = "Открыть настройки",
                 onAction = onOpenSettings,
             )
             totalCount == 0 -> EmptyState("Пока нет музыки")
-            else -> LazyVerticalGrid(
+            else -> PullToRefreshBox(
+                isRefreshing = loading,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f),
+            ) { LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 state = gridState,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -158,7 +175,7 @@ fun ShelfScreen(
                             value = query,
                             onValueChange = onQueryChange,
                             label = "Найти пластинку",
-                            leading = "⌕",
+                            leadingIcon = Icons.Rounded.Search,
                         )
                         FilterRow(sourceFilter, onSourceFilter, hasYandex, totalCount, favorites.size)
                         AnimatedVisibility(loading, enter = fadeIn(), exit = fadeOut()) {
@@ -192,13 +209,87 @@ fun ShelfScreen(
                         isFavorite = track.key in favorites,
                         onClick = { onPlay(track) },
                         onToggleFavorite = { onToggleFavorite(track) },
-                        onPlayNext = { onPlayNext(track) },
-                        onAddToQueue = { onAddToQueue(track) },
+                        onLongPress = { actionsFor = track },
                         modifier = Modifier.animateItem(),
                     )
                 }
+            } }
+        }
+    }
+
+    actionsFor?.let { track ->
+        TrackActionsSheet(
+            track = track,
+            coverPath = covers[track.key],
+            isFavorite = track.key in favorites,
+            onDismiss = { actionsFor = null },
+            onPlay = { onPlay(track); actionsFor = null },
+            onPlayNext = { onPlayNext(track); actionsFor = null },
+            onAddToQueue = { onAddToQueue(track); actionsFor = null },
+            onToggleFavorite = { onToggleFavorite(track); actionsFor = null },
+        )
+    }
+}
+
+@Composable
+private fun SkeletonGrid() {
+    Column(Modifier.fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.align(Alignment.CenterHorizontally).size(150.dp).clip(RoundedCornerShape(10.dp)).shimmer())
+        repeat(4) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                repeat(2) {
+                    Box(Modifier.weight(1f).height(120.dp).clip(RoundedCornerShape(10.dp)).shimmer())
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TrackActionsSheet(
+    track: Track,
+    coverPath: String?,
+    isFavorite: Boolean,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Juke.NightPanel, contentColor = Juke.Cream) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VinylRecord(size = 64.dp, spinning = false, coverPath = coverPath)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(track.title, style = MaterialTheme.typography.titleLarge, color = Juke.Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SourceEmblem(track.source, 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(track.performer.ifBlank { "Неизвестный исполнитель" }, style = MaterialTheme.typography.bodyMedium, color = Juke.Mist)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            ActionRow(Icons.Rounded.PlayArrow, "Играть сейчас", onPlay)
+            @Suppress("DEPRECATION")
+            ActionRow(Icons.Rounded.PlaylistPlay, "Играть следующей", onPlayNext)
+            @Suppress("DEPRECATION")
+            ActionRow(Icons.Rounded.PlaylistAdd, "Добавить в конец очереди", onAddToQueue)
+            ActionRow(if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (isFavorite) "Убрать из избранного" else "В избранное", onToggleFavorite)
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick).padding(vertical = 14.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Juke.NeonCyan, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, color = Juke.Cream)
     }
 }
 
@@ -317,7 +408,7 @@ private fun CoverCard(track: Track, coverPath: String?, spinning: Boolean, recor
             if (cover != null) {
                 Image(cover, null, Modifier.fillMaxSize().padding(3.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
             } else {
-                Text("♪", fontSize = 56.sp, color = Juke.Cream.copy(alpha = 0.85f))
+                Icon(Icons.Rounded.MusicNote, null, tint = Juke.Cream.copy(alpha = 0.85f), modifier = Modifier.size(64.dp))
             }
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Transparent))))
             SourceEmblem(track.source, 24.dp, Modifier.align(Alignment.BottomEnd).padding(6.dp))
@@ -388,12 +479,10 @@ private fun SelectionStrip(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onPlayNext: () -> Unit,
-    onAddToQueue: () -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    var menuOpen by remember { mutableStateOf(false) }
     val neon by rememberNeonColor()
 
     // Cards flip in one after another
@@ -419,7 +508,7 @@ private fun SelectionStrip(
                     scaleY = 1f - push * 0.04f
                     cameraDistance = 16f * density
                 }
-                .shadow(if (isCurrent) 14.dp else 6.dp, shape)
+                .shadow(if (isCurrent) 18.dp else 6.dp, shape, ambientColor = if (isCurrent) neon else Color.Black, spotColor = if (isCurrent) neon else Color.Black)
                 .background(Brush.verticalGradient(listOf(Juke.Cream, Juke.CreamDark)), shape)
                 .then(if (isCurrent) Modifier.neonOutline(neon, 10.dp, 1f) else Modifier.border(2.dp, Juke.chrome(), shape))
                 .combinedClickable(
@@ -428,7 +517,7 @@ private fun SelectionStrip(
                     onClick = onClick,
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuOpen = true
+                        onLongPress()
                     },
                 )
                 .padding(10.dp),
@@ -438,12 +527,14 @@ private fun SelectionStrip(
                 Spacer(Modifier.weight(1f))
                 SourceEmblem(track.source, 18.dp)
                 Spacer(Modifier.width(4.dp))
-                Text(
-                    if (isFavorite) "★" else "☆",
-                    fontSize = 20.sp,
-                    color = if (isFavorite) Juke.Cherry else Juke.InkSoft,
-                    modifier = Modifier.pressable(onToggleFavorite),
-                )
+                Crossfade(isFavorite, label = "fav") { fav ->
+                    Icon(
+                        if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        null,
+                        tint = if (fav) Juke.Cherry else Juke.InkSoft,
+                        modifier = Modifier.size(22.dp).pressable(onToggleFavorite),
+                    )
+                }
             }
             // red rule
             Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(2.dp).background(Juke.Cherry))
@@ -482,20 +573,6 @@ private fun SelectionStrip(
             }
         }
 
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            containerColor = Juke.NightRaised,
-        ) {
-            MenuItem("▶  Играть сейчас") { menuOpen = false; onClick() }
-            MenuItem("⤵  Играть следующей") { menuOpen = false; onPlayNext() }
-            MenuItem("＋  В конец очереди") { menuOpen = false; onAddToQueue() }
-            MenuItem(if (isFavorite) "☆  Убрать из избранного" else "★  В избранное") { menuOpen = false; onToggleFavorite() }
-        }
     }
 }
 
-@Composable
-private fun MenuItem(text: String, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(text, color = Juke.Cream, style = MaterialTheme.typography.titleSmall) }, onClick = onClick)
-}

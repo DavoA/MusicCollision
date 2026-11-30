@@ -18,6 +18,23 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import android.os.Build
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Icon
+import com.davoa.musiccollision.ui.components.JukeIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -134,6 +151,17 @@ fun NowPlayingScreen(
     val glowColor by animateColorAsState(accent ?: Juke.NeonPink, tween(900), label = "glow")
 
     Box(Modifier.fillMaxSize()) {
+        // Blurred cover as a backdrop (real blur on Android 12+, soft fade on older phones)
+        Crossfade(cover, animationSpec = tween(700), label = "backdrop") { bmp ->
+            if (bmp != null) {
+                Image(
+                    bmp, null,
+                    Modifier.fillMaxSize().blur(70.dp).graphicsLayer { alpha = if (Build.VERSION.SDK_INT >= 31) 0.55f else 0.18f },
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Juke.Night.copy(alpha = 0.35f), Juke.Night.copy(alpha = 0.75f), Juke.Night))))
         Canvas(Modifier.fillMaxSize()) {
             drawRect(
                 Brush.radialGradient(
@@ -167,7 +195,7 @@ fun NowPlayingScreen(
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundIcon(onClose) { Text("⌄", style = MaterialTheme.typography.headlineSmall, color = Juke.Mist) }
+                RoundIcon(onClose) { JukeIcon(Icons.Rounded.KeyboardArrowDown, Juke.Chrome, 28.dp) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "Сейчас играет",
@@ -182,7 +210,7 @@ fun NowPlayingScreen(
                         Text(it, style = MaterialTheme.typography.labelSmall, color = Juke.Mist)
                     }
                 }
-                RoundIcon({ sheet = Sheet.QUEUE }) { PlayerIconView(PlayerIcon.QUEUE, Juke.Mist, 22.dp) }
+                RoundIcon({ sheet = Sheet.QUEUE }) { PlayerIconView(PlayerIcon.QUEUE, Juke.Chrome, 22.dp) }
             }
 
             Spacer(Modifier.height(6.dp))
@@ -196,13 +224,7 @@ fun NowPlayingScreen(
                 onPrevious = onPrevious,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
-            Text(
-                "нажми на окно — пауза · смахни — другая пластинка",
-                style = MaterialTheme.typography.labelSmall,
-                color = Juke.InkSoft,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Title — slides when the track changes; long titles scroll
             AnimatedContent(
@@ -293,12 +315,12 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Tool(if (isFavorite) "★" else "☆", "Избранное", active = isFavorite, onClick = onToggleFavorite)
-                Tool("⟲", "−10 с", onClick = { onSkipBy(-10_000) })
-                Tool("☾", sleepLabel(sleepTimer), active = sleepTimer.active, onClick = { sheet = Sheet.SLEEP })
-                Tool(speedLabel(speed), "Скорость", active = speed != 1f, onClick = { onSpeed(nextSpeed(speed)) })
-                Tool("⟳", "+10 с", onClick = { onSkipBy(10_000) })
-                Tool("ⓘ", "О треке", onClick = { sheet = Sheet.INFO })
+                Tool(if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Избранное", active = isFavorite, onClick = onToggleFavorite)
+                Tool(Icons.Rounded.Replay10, "−10 с", onClick = { onSkipBy(-10_000) })
+                Tool(Icons.Rounded.Bedtime, sleepLabel(sleepTimer), active = sleepTimer.active, onClick = { sheet = Sheet.SLEEP })
+                Tool(Icons.Rounded.Speed, speedLabel(speed), active = speed != 1f, onClick = { onSpeed(nextSpeed(speed)) })
+                Tool(Icons.Rounded.Forward10, "+10 с", onClick = { onSkipBy(10_000) })
+                Tool(Icons.Rounded.Info, "О треке", onClick = { sheet = Sheet.INFO })
             }
 
             Spacer(Modifier.height(14.dp))
@@ -388,7 +410,7 @@ private fun RoundIcon(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Tool(symbol: String, label: String, active: Boolean = false, onClick: () -> Unit) {
+private fun Tool(symbol: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     val color by animateColorAsState(if (active) Juke.NeonAmber else Juke.Mist, label = "tool")
     Column(
         Modifier.width(54.dp).pressable(onClick).padding(vertical = 2.dp),
@@ -399,7 +421,7 @@ private fun Tool(symbol: String, label: String, active: Boolean = false, onClick
             transitionSpec = { (scaleIn() + fadeIn()) togetherWith (scaleOut() + fadeOut()) },
             label = "toolSymbol",
         ) {
-            Text(it, color = color, fontSize = 20.sp, maxLines = 1)
+            Icon(it, null, tint = color, modifier = Modifier.size(24.dp))
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
@@ -410,7 +432,7 @@ fun BigPlayButton(playing: Boolean, onClick: () -> Unit, size: Int = 76) {
     Box(
         Modifier
             .size(size.dp)
-            .shadow(14.dp, CircleShape)
+            .shadow(18.dp, CircleShape, ambientColor = Juke.NeonRed, spotColor = Juke.NeonRed)
             .background(Brush.radialGradient(listOf(Juke.NeonRed, Juke.Cherry, Juke.CherryDark)), CircleShape)
             .border(3.dp, Juke.chrome(), CircleShape)
             .pressable(onClick),

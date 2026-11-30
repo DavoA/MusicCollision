@@ -19,7 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -146,10 +155,14 @@ fun Modifier.neonOutline(color: Color, corner: Dp = 16.dp, intensity: Float = 1f
 fun Modifier.pressable(onClick: () -> Unit, enabled: Boolean = true): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "press")
+    val haptics = LocalHapticFeedback.current
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
+        .clickable(interactionSource = source, indication = null, enabled = enabled) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
 }
 
 fun glow(color: Color, radius: Float = 22f) = Shadow(color, Offset.Zero, radius)
@@ -249,6 +262,7 @@ fun JukeField(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     leading: String? = null,
+    leadingIcon: ImageVector? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     password: Boolean = false,
 ) {
@@ -257,7 +271,14 @@ fun JukeField(
         onValueChange = onValueChange,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
-        leadingIcon = leading?.let { { Text(it, color = Juke.NeonCyan, fontSize = 18.sp) } },
+        leadingIcon = when {
+            leadingIcon != null -> { { Icon(leadingIcon, null, tint = Juke.NeonCyan) } }
+            leading != null -> { { Text(leading, color = Juke.NeonCyan, fontSize = 18.sp) } }
+            else -> null
+        },
+        trailingIcon = if (value.isNotEmpty() && !password) {
+            { Icon(Icons.Rounded.Close, null, tint = Juke.Mist, modifier = Modifier.pressable({ onValueChange("") })) }
+        } else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
@@ -303,7 +324,11 @@ fun JukeButton(
         modifier
             .fillMaxWidth()
             .height(52.dp)
-            .shadow(if (active) 10.dp else 0.dp, shape)
+            .shadow(
+                if (active) 12.dp else 0.dp, shape,
+                ambientColor = if (style == ButtonStyle.CHERRY) Juke.NeonRed else Color.Black,
+                spotColor = if (style == ButtonStyle.CHERRY) Juke.NeonRed else Color.Black,
+            )
             .background(bg, shape)
             .then(if (style == ButtonStyle.NEON) Modifier.neonOutline(Juke.NeonCyan, 26.dp, 0.8f) else Modifier.border(BorderStroke(2.dp, Juke.chrome()), shape))
             .drawBehind {
@@ -377,4 +402,52 @@ fun CenteredTitle(text: String, color: Color = Juke.NeonAmber) {
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
     )
+}
+
+/** Animated shimmer for loading placeholders. */
+@Composable
+fun Modifier.shimmer(): Modifier {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
+    val x by t.animateFloat(
+        -1f, 2f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300)),
+        label = "shimmerX",
+    )
+    return this.drawBehind {
+        drawRect(
+            Brush.linearGradient(
+                listOf(Juke.NightRaised, Juke.ChromeDark.copy(alpha = 0.5f), Juke.NightRaised),
+                start = Offset(size.width * x - size.width, 0f),
+                end = Offset(size.width * x, size.height),
+            ),
+        )
+    }
+}
+
+/** Neon pill notification that slides from the top. */
+@Composable
+fun NeonToast(message: String?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = message != null,
+        enter = androidx.compose.animation.slideInVertically { -it * 2 } + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.slideOutVertically { -it * 2 } + androidx.compose.animation.fadeOut(),
+        modifier = modifier,
+    ) {
+        var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        if (message != null) last = message
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .shadow(16.dp, RoundedCornerShape(50), ambientColor = Juke.NeonCyan, spotColor = Juke.NeonCyan)
+                .background(Juke.NightRaised.copy(alpha = 0.96f), RoundedCornerShape(50))
+                .neonOutline(Juke.NeonCyan, 50.dp, 0.8f)
+                .pressable(onDismiss)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.MusicNote, null, tint = Juke.NeonCyan, modifier = Modifier.size(18.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            Text(last, style = MaterialTheme.typography.bodyMedium, color = Juke.Cream)
+        }
+    }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.BubbleTubes
+import com.davoa.musiccollision.ui.components.NeonToast
 import com.davoa.musiccollision.ui.components.jukeBackground
 import com.davoa.musiccollision.ui.screens.CodeScreen
 import com.davoa.musiccollision.ui.screens.KeysScreen
@@ -148,6 +149,7 @@ private fun LibraryRoute(vm: MainViewModel) {
                 onPlayNext = vm::playNext,
                 onAddToQueue = vm::addToQueue,
                 onOpenPlayer = { tab = Tab.NOW },
+                onRefresh = vm::refreshAll,
             )
             Tab.NOW -> NowPlayingScreen(
                 playback = playback,
@@ -195,18 +197,13 @@ private fun LibraryRoute(vm: MainViewModel) {
 @Composable
 private fun ErrorBanner(vm: MainViewModel) {
     val error by vm.error.collectAsStateWithLifecycle()
-    val message = error ?: return
-    LaunchedEffect(message) {
-        delay(5000)
-        vm.clearError()
-    }
-    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.TopCenter) {
-        Snackbar(
-            containerColor = Juke.NightRaised,
-            contentColor = Juke.Cream,
-            action = { TextButton(onClick = vm::clearError) { Text("OK", color = Juke.NeonCyan) } },
-        ) {
-            Text(message)
+    LaunchedEffect(error) {
+        if (error != null) {
+            delay(4000)
+            vm.clearError()
         }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        NeonToast(error, onDismiss = vm::clearError)
     }
 }
