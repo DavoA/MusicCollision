@@ -209,7 +209,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val set = _tracks.value.filter { t ->
                 when (t.source) {
                     TrackSource.TELEGRAM -> t.localPath?.let { java.io.File(it).exists() } == true
-                    TrackSource.YANDEX -> AudioSources.isFullyCached(cache, t.remoteId)
+                    TrackSource.YANDEX -> AudioSources.isFullyCached(getApplication(), cache, t.remoteId)
                 }
             }.mapTo(HashSet()) { it.key }
             _downloaded.value = set
@@ -222,7 +222,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 delay(20_000)
-                if (controller?.isPlaying == true) refreshDownloaded()
+                if (controller?.isPlaying == true) {
+                    refreshDownloaded()
+                    // listened 20+ s to a Yandex track → save it whole for offline
+                    val t = _playback.value.track
+                    if (t != null && t.source == TrackSource.YANDEX) {
+                        val id = t.remoteId
+                        launch(Dispatchers.IO) {
+                            if (AudioSources.downloadFully(getApplication(), id)) refreshDownloaded()
+                        }
+                    }
+                }
             }
         }
     }

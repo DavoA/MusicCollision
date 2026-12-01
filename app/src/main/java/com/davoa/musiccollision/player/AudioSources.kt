@@ -44,17 +44,54 @@ object AudioSources {
     }
 
     /** True when the whole Yandex track is in the cache, so it plays without internet. */
-    fun isFullyCached(cache: SimpleCache, trackId: String): Boolean = runCatching {
+    fun isFullyCached(context: Context, cache: SimpleCache, trackId: String): Boolean = runCatching {
         val key = "ym:$trackId"
         val len = androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(key))
-        len > 0 && cache.isCached(key, 0, len)
+        if (len > 0) return@runCatching cache.isCached(key, 0, len)
+        // length unknown: trust our own "fully written" mark while the data is still there
+        trackId in doneSet(context) && cache.getCachedBytes(key, 0, Long.MAX_VALUE) > 0
     }.getOrDefault(false)
+
+    private fun prefs(context: Context) = context.getSharedPreferences("ym_offline", Context.MODE_PRIVATE)
+    private fun doneSet(context: Context): Set<String> = prefs(context).getStringSet("done", emptySet()) ?: emptySet()
+    private fun markDone(context: Context, id: String) {
+        prefs(context).edit().putStringSet("done", doneSet(context) + id).apply()
+    }
+
+    @Volatile private var writerFactory: CacheDataSource.Factory? = null
+    private val writing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Pulls the whole Yandex track into the cache (fills gaps left by seeking/skipping),
+     * so it is really playable offline. Blocking — call from a background thread.
+     */
+    fun downloadFully(context: Context, trackId: String): Boolean {
+        val factory = writerFactory ?: return false
+        val c = cache(context)
+        if (isFullyCached(context, c, trackId)) return true
+        if (!writing.add(trackId)) return false
+        try {
+            val spec = DataSpec.Builder().setUri(yandexUri(trackId)).setKey("ym:$trackId").build()
+            repeat(3) {
+                val ok = runCatching {
+                    androidx.media3.datasource.cache.CacheWriter(factory.createDataSource(), spec, null, null).cache()
+                }.isSuccess
+                if (ok) markDone(context, trackId)
+                if (isFullyCached(context, c, trackId)) return true
+                Thread.sleep(3_000)
+            }
+            return false
+        } finally {
+            writing.remove(trackId)
+        }
+    }
 
     fun cacheBytes(context: Context): Long = runCatching { cache(context).cacheSpace }.getOrDefault(0L)
 
     fun clearCache(context: Context) {
         val c = cache(context)
         c.keys.toList().forEach { runCatching { c.removeResource(it) } }
+        prefs(context).edit().clear().apply()
     }
 
     fun factory(context: Context, telegram: TelegramClient, yandex: YandexMusicClient): DataSource.Factory {
@@ -76,6 +113,12 @@ object AudioSources {
             .setUpstreamDataSourceFactory(resolving)
             .setCacheKeyFactory { spec -> "ym:" + (spec.uri.lastPathSegment ?: spec.uri.toString()) }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        // background "download whole track" waits for the player instead of skipping its part
+        writerFactory = CacheDataSource.Factory()
+            .setCache(cache(context))
+            .setUpstreamDataSourceFactory(resolving)
+            .setCacheKeyFactory { spec -> "ym:" + (spec.uri.lastPathSegment ?: spec.uri.toString()) }
+            .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
 
         val telegramFactory = TdlibDataSource.Factory(telegram)
         val defaultFactory = DefaultDataSource.Factory(context)
