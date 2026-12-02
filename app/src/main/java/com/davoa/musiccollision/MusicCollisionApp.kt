@@ -23,6 +23,7 @@ class MusicCollisionApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.davoa.musiccollision.data.CrashLog.install(this)
         container = AppContainer(this)
         com.davoa.musiccollision.player.Sfx.init(container.settings)
         // Start Telegram right away so background playback works even before the UI opens.

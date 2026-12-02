@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.davoa.musiccollision.ui.components.BubbleTubes
 import com.davoa.musiccollision.ui.components.NeonHeading
@@ -81,6 +84,7 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
+            CrashReportDialog()
             val theme by vm.theme.collectAsStateWithLifecycle()
             val view = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.SideEffect {
@@ -469,4 +473,42 @@ private fun ErrorBanner(vm: MainViewModel) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         NeonToast(error, onDismiss = vm::clearError)
     }
+}
+
+
+/** Shows what made the app close last time, with a button to copy it. */
+@androidx.compose.runtime.Composable
+private fun CrashReportDialog() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.davoa.musiccollision.data.CrashLog.read(ctx)) }
+    val report = text ?: return
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val close = { com.davoa.musiccollision.data.CrashLog.clear(ctx); text = null }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        title = { androidx.compose.material3.Text("Приложение закрылось с ошибкой") },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.material3.Text("Скопируй текст ниже и пришли его в чат — так проще найти причину.")
+                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                ) {
+                    androidx.compose.material3.Text(
+                        report,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(report))
+                android.widget.Toast.makeText(ctx, "Скопировано", android.widget.Toast.LENGTH_SHORT).show()
+                close()
+            }) { androidx.compose.material3.Text("Скопировать") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = close) { androidx.compose.material3.Text("Закрыть") } },
+    )
 }

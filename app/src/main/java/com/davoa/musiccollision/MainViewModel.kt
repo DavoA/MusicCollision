@@ -205,13 +205,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         downloadedJob?.cancel()
         downloadedJob = viewModelScope.launch(Dispatchers.IO) {
             delay(300)
+            val set = try {
             val cache = AudioSources.cache(getApplication())
-            val set = _tracks.value.filter { t ->
+            _tracks.value.filter { t ->
                 when (t.source) {
                     TrackSource.TELEGRAM -> t.localPath?.let { java.io.File(it).exists() } == true
                     TrackSource.YANDEX -> AudioSources.isFullyCached(getApplication(), cache, t.remoteId)
                 }
             }.mapTo(HashSet()) { it.key }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { return@launch }
             _downloaded.value = set
         }
     }
@@ -229,7 +231,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (t != null && t.source == TrackSource.YANDEX) {
                         val id = t.remoteId
                         launch(Dispatchers.IO) {
-                            if (AudioSources.downloadFully(getApplication(), id)) refreshDownloaded()
+                            val ok = try { AudioSources.downloadFully(getApplication(), id) } catch (e: Throwable) { false }
+                            if (ok) refreshDownloaded()
                         }
                     }
                 }
@@ -1023,6 +1026,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         found.map { SearchHit(it.track, it.playable, it.subtitle) }
                     }
                 }
+                    .distinctBy { it.track.key } // the list crashes on repeated keys
                 results.forEach { if (it.playable) extraTracks[it.track.key] = it.track }
                 updatePane(src) { it.copy(loading = false, results = results, message = if (results.isEmpty()) "Ничего не нашлось" else null) }
             } catch (e: CancellationException) {
