@@ -1,6 +1,5 @@
 package com.davoa.musiccollision.ui.features
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -122,8 +121,10 @@ fun SearchScreen(
         Spacer(Modifier.height(10.dp))
         val pane = state.current
         val isTg = state.source == SearchSource.TELEGRAM
-        // Separate box + list per source: key() gives each its own field and scroll state.
-        androidx.compose.runtime.key(state.source) {
+        // each source keeps its own scroll position (text/results live in the ViewModel per source)
+        val yandexList = androidx.compose.foundation.lazy.rememberLazyListState()
+        val telegramList = androidx.compose.foundation.lazy.rememberLazyListState()
+        val listState = if (isTg) telegramList else yandexList
         OutlinedTextField(
             value = pane.query,
             onValueChange = onQuery,
@@ -155,7 +156,7 @@ fun SearchScreen(
                     modifier = Modifier.pressable({ editBot = !editBot }),
                 )
             }
-            AnimatedVisibility(editBot) {
+            if (editBot) {
                 var bot by remember { mutableStateOf(state.bot) }
                 OutlinedTextField(
                     value = bot,
@@ -171,13 +172,13 @@ fun SearchScreen(
         if (state.source == SearchSource.YANDEX && !hasYandex) {
             Text("Чтобы искать в Яндекс Музыке, войди в Яндекс в настройках.", color = style.textDim, modifier = Modifier.padding(vertical = 16.dp))
         }
-        AnimatedVisibility(pane.loading) {
+        if (pane.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = style.accent, trackColor = style.card)
         }
         pane.message?.let {
             Text(it, color = style.textDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
             items(pane.results, key = { it.track.key }) { hit ->
                 HitRow(
                     hit = hit,
@@ -195,7 +196,6 @@ fun SearchScreen(
                 )
             }
         }
-        } // key(source)
     }
 }
 
